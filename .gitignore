@@ -1,0 +1,85 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IDEs
+*.iml
+*.ipr
+*.iws
+.idea/
+.vscode/
+
+# Flutter/Dart/Pub related
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+**/build/
+**/doc/api/
+**/ios/Flutter/.last_build_id
+
+# Android
+android/.gradle/
+android/.idea/
+android/local.properties
+android/app/**/*.keystore
+android/app/**/*.jks
+android/app/debug/
+android/app/profile/
+android/app/release/
+
+# iOS
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+ios/.generated/
+ios/Runner.xcworkspace/
+ios/Runner.xcodeproj/project.xcworkspace/
+
+# Obfuscation and symbol files
+*.symbols
+*.map.json
+
+# Env files
+.env
+.env.*
+
+# Output binaries
+*.apk
+*.aab
+*.ipa
+
+# Coverage
+coverage/
+*.lcov
+
+# Firebase or crashlytics
+crashlytics-build.properties
+fabric.properties
+firebase_app_id_file.json
+google-services.json
+GoogleService-Info.plist
+
+# Generated files
+**/*.g.dart
+**/*.freezed.dart
+**/*.gr.dart
+**/*.mocks.dart
+**/*.config.dart
+**/*.injectable.dart
+
+build-apk/

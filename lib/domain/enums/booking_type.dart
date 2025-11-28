@@ -1,0 +1,1 @@
+enum BookingType   { airport, tour, now }

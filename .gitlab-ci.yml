@@ -1,0 +1,25 @@
+stages:
+  - build_apk
+
+build_apk_job:
+  stage: build_apk
+  image: ghcr.io/cirruslabs/flutter:3.32.1
+  script:
+    - echo "createing... .env.dev"
+    - echo "BASE_URL=$BASE_URL" > .env.dev
+    - echo "RESPONSIVE_ENABLED=$RESPONSIVE_ENABLED" >> .env.dev
+    - echo "Created .env.dev:"
+    - echo "createing... .env"
+    - echo "BASE_URL=$BASE_URL" > .env
+    - echo "RESPONSIVE_ENABLED=$RESPONSIVE_ENABLED" >> .env
+    - echo "Created .env:"
+    - flutter pub get
+    - dart run build_runner build --delete-conflicting-outputs
+    - flutter build apk --release
+    - cp build/app/outputs/flutter-apk/app-release.apk CarBooking.apk
+  artifacts:
+    paths:
+      - CarBooking.apk
+  only:
+    - main
+    - develop
