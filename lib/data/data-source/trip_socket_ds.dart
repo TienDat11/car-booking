@@ -8,6 +8,7 @@ import 'package:carbooking/data/model/trip/socket_deposit_trip_model.dart';
 import 'package:carbooking/data/model/trip/socket_trip_instant_model.dart';
 import 'package:carbooking/domain/entities/trip/socket_current_trip_entity.dart';
 import 'package:carbooking/domain/entities/trip/socket_tripInstant_entity.dart';
+import 'package:carbooking/domain/entities/trip/trip_popup_closed_entity.dart';
 import 'package:carbooking/domain/enums/cancel_reason_type.dart';
 import 'package:carbooking/domain/enums/trip_status.dart';
 import 'package:flutter/foundation.dart';
@@ -23,6 +24,8 @@ class TripSocketDs {
   final _instantPopupCtrl =
       StreamController<SocketTripInstantEntity?>.broadcast();
   final _userLocationCtrl = StreamController<Map<String, dynamic>>.broadcast();
+  final _tripPopupClosedCtrl =
+      StreamController<TripPopupClosedEntity>.broadcast();
 
   Stream<List<SocketDepositTripModel>> get tripDeposit$ => _depositCtrl.stream;
   Stream<SocketDepositTripModel> get tripDepositReminderPopup$ =>
@@ -33,6 +36,7 @@ class TripSocketDs {
   Stream<SocketTripInstantEntity?> get tripInstantPopup$ =>
       _instantPopupCtrl.stream;
   Stream<Map<String, dynamic>> get userLocation$ => _userLocationCtrl.stream;
+  Stream<TripPopupClosedEntity> get tripPopupClosed$ => _tripPopupClosedCtrl.stream;
 
   /// Đăng ký sự kiện từ SocketClient
   void registerEvents(SocketClient socketClient) {
@@ -88,6 +92,21 @@ class TripSocketDs {
     socketClient.on(TripEvents.userLocation, (data) {
       LogUtils.printLongDebug('[SOCKET] Received user location: $data');
       _userLocationCtrl.add(Map<String, dynamic>.from(data));
+    });
+    // Popup closed event - kill switch for other drivers
+    socketClient.on('trip_popup_closed', (data) {
+      LogUtils.printLongDebug('[SOCKET] Received trip popup closed: $data');
+      try {
+        final popupClosed = TripPopupClosedEntity.fromJson(data as Map<String, dynamic>);
+        if (popupClosed.isValid) {
+          _tripPopupClosedCtrl.add(popupClosed);
+          LogUtils.printLongDebug('[SOCKET] Processed trip popup closed: tripId=${popupClosed.tripId}, status=${popupClosed.popupStatus}');
+        } else {
+          LogUtils.printLongDebug('[SOCKET] Invalid trip popup closed data: $data');
+        }
+      } catch (e, stackTrace) {
+        LogUtils.printLongDebug('[SOCKET] Error parsing trip popup closed: $e\n$stackTrace');
+      }
     });
   }
 
@@ -156,5 +175,12 @@ class TripSocketDs {
 
   void dispose() {
     LogUtils.printLongDebug('[SOCKET] Disposing TripSocketHandler');
+    _depositCtrl.close();
+    _reminderCtrl.close();
+    _depositPopupCtrl.close();
+    _currentTripCtrl.close();
+    _instantPopupCtrl.close();
+    _userLocationCtrl.close();
+    _tripPopupClosedCtrl.close();
   }
 }

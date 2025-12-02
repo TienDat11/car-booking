@@ -138,6 +138,7 @@ void setupFeatureLocator() {
       createChatUsecase: di.get<CreateChatUsecase>(),
       observeNewRoomUsecase: di.get<ObserveNewRoomUsecase>(),
       checkRenewStatusUsecase: di.get<CheckRenewStatusUsecase>(),
+      observeTripPopupClosed: di.get<ObserveTripPopupClosed>(),
       setChatRoomIdUsecase: di.get<SetChatRoomIdUsecase>()));
 
   di.registerFactory(() => CancelTripBloc(router: di.get()));

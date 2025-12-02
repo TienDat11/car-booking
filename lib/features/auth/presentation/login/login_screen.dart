@@ -48,7 +48,14 @@ class _LoginScreenState extends State<LoginScreen> with LoginScreenMixin {
         showBack: true,
       ),
       body: BlocListener<LoginBloc, LoginState>(
-        listener: (context, state) {},
+        listener: (context, state) {
+          if (state.success) {
+            context.router.pushAndPopUntil(
+              const MainRoute(),
+              predicate: (_) => false,
+            );
+          }
+        },
         child: Form(
           key: _formKey,
           child: CustomCard(

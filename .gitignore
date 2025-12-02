@@ -83,3 +83,6 @@ GoogleService-Info.plist
 **/*.injectable.dart
 
 build-apk/
+
+# FVM Version Cache
+.fvm/

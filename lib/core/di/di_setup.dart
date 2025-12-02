@@ -72,6 +72,7 @@ import 'package:carbooking/domain/usecases/trip_instant/get_current_trip_usecase
 import 'package:carbooking/domain/usecases/trip_instant/get_trip_instants_usecase.dart';
 import 'package:carbooking/domain/usecases/trip_instant/observe_current_trip_instant.dart';
 import 'package:carbooking/domain/usecases/trip_instant/observe_trip_instant_popup.dart';
+import 'package:carbooking/domain/usecases/trip_instant/observe_trip_popup_closed.dart';
 import 'package:carbooking/domain/usecases/trip_instant/observe_user_location.dart';
 import 'package:carbooking/domain/usecases/trip_instant/skip_trip_instant_usecase.dart';
 import 'package:carbooking/domain/usecases/trip_instant/update_trip_status_usecase.dart';

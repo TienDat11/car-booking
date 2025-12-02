@@ -1,0 +1,301 @@
+# Accept Trip Feature - Complete Architecture & Business Logic Guide
+# This file documents the complete business logic, architecture patterns, and critical flows
+# FOR ANY FUTURE DEVELOPERS (including AI assistants) - READ THIS FIRST BEFORE MODIFICATIONS
+
+# ================================
+# BUSINESS CONTEXT & PROBLEM STATEMENT
+# ================================
+business_context:
+  problem: "Critical Bug: Trip popup does not auto-close for other drivers when a trip is taken by someone else"
+  stakeholder: "Users (drivers) and Product Team"
+  impact: "High - Multiple drivers see stale popups, poor UX, trip acceptance conflicts"
+  root_cause_analysis: |
+    1. User places trip order → Multiple drivers receive popup notifications
+    2. Driver A accepts the trip → Backend updates trip status to 'taken'
+    3. Drivers B, C, D still see the original popup (UI not informed of trip acceptance)
+    4. This causes confusion, duplicate attempts, and poor user experience
+  solution_approach: "Backend sends dedicated 'trip_popup_closed' socket event for instant popup dismissal"
+
+# ================================
+# ARCHITECTURE OVERVIEW
+# ================================
+architecture:
+  pattern: "BLoC with Freezed + Clean Architecture"
+  complexity: "high"
+  main_components:
+    - file: "accept_trip_screen.dart"
+      responsibility: "Main UI screen, state coordination, popup management"
+      key_methods:
+        - "_handleTripState()": Main state coordination method
+        - "_handleNewTripPopup()": Handle instant trip popup display
+        - "_handleCurrentTripBottomSheet()": Handle active trip UI
+        - "_handleTripDeposit()": Handle deposit trip notifications
+        
+    - file: "bloc/accept_trip_bloc.dart"
+      responsibility: "Central business logic, socket management, trip lifecycle"
+      key_handlers:
+        - "_onTripPopupClosedReceived()": NEW - Critical bug fix handler
+        - "_onListenSocketCurrentTrip()": Current trip state management
+        - "_onUpdateTripStatus()": Trip status updates
+      socket_subscriptions:
+        - "_listenInstantPopup()": New trip notifications
+        - "_listenCurrentTrip()": Current trip updates  
+        - "_listenTripPopupClosed()": NEW - Kill switch for other drivers
+        
+    - file: "bloc/accept_trip_state.dart"
+      key_state_properties:
+        - tripInstantPopupData: Instant trip popup information
+        - currentTripData: Currently active trip details
+        - tripDepositReminderPopupData: Deposit trip notifications
+        - tripDeposits: List of available deposit trips
+        - isEnableReceiveTrip: Enable/disable trip reception
+
+# ================================
+# CRITICAL BUSINESS LOGIC - POPUP CLOSURE SYSTEM
+# ================================
+popup_closure_system:
+  purpose: "Ensure drivers only see popups for available trips, not taken trips"
+  trigger_event: "Backend sends 'trip_popup_closed' socket event when any driver accepts a trip"
+  
+  event_structure:
+    event_name: "trip_popup_closed"
+    payload:
+      tripId: "string_uuid - Unique identifier of the accepted trip"
+      tripStatus: "string - Actual trip status on backend"
+      status: "string ALWAYS 'taken' for this use case"
+    
+  handler_method: "_onTripPopupClosedReceived()"
+  logic_flow:
+    step_1: "Validate event.status == 'taken' (kill switch)"
+    step_2: "Find which popup type is currently active for this tripId"
+    step_3: "Close ALL matching popup types simultaneously"
+    step_4: "Clean up any open dialogs/popups"
+    step_5: "Show user feedback toast"
+    step_6: "Mark tripId as handled to prevent future popups"
+    step_7: "Update UI for receiving new trips"
+
+# ================================
+# POPUP TYPES & THEIR STATE MANAGEMENT
+# ================================
+popup_types_management:
+  instant_trip_popup:
+    state_property: "tripInstantPopupData: SocketTripInstantEntity?"
+    ui_method: "_handleNewTripPopup()"
+    closure_logic: "Check if popup.tripId matches closed tripId → emit(null)"
+    
+  deposit_reminder_popup:
+    state_property: "tripDepositReminderPopupData: SocketDepositTripModel?"  
+    ui_method: "_handleTripDeposit()"
+    closure_logic: "Check if reminder.id matches closed tripId → emit(null)"
+    
+  current_trip_bottom_sheet:
+    state_property: "currentTripData: SocketCurrentTripEntity?"
+    ui_method: "_handleCurrentTripBottomSheet()"
+    closure_logic: |
+      Only if currentTrip.userDriverId != this.driver.id 
+      (meaning this driver hasn't accepted the trip)
+      → emit(null) + router.popAll()
+      
+  trip_deposits_list:
+    state_property: "tripDeposits: List<SocketDepositTripModel>"
+    ui_method: "Shows available deposit trips list"
+    closure_logic: "Filter list to remove accepted trip → emit(newList)"
+
+# ================================
+# COMPLETE TRIP LIFECYCLE FLOW
+# ================================
+trip_lifecycle_flow:
+  user_places_order:
+    trigger: "User places trip order (instant or deposit)"
+    socket_events:
+      - "trip_instant_popup" to multiple nearby drivers
+      - "trip_deposit_notification" for deposit trips
+      
+  driver_acceptance_flow:
+    normal_driver_accepts:
+      sequence:
+        1: "Driver taps 'Nhận đơn' button"
+        2: "Client sends updateTripStatus('found')"
+        3: "Backend updates trip status + sets acceptingDriverId"
+        4: "Backend broadcasts 'trip_popup_closed' to ALL other drivers"
+        5: "Driver A proceeds to trip flow (FOUND → COMING → PROGRESS → COMPLETED)"
+        6: "Drivers B,C,D close their popups via _onTripPopupClosedReceived()"
+        
+    popup_closure_for_others:
+      sequence:
+        1: "Receive 'trip_popup_closed' event"
+        2: "Check which popup types are active for the tripId"
+        3: "Close matching popups + clean dialogs"
+        4: "Show 'Chuyến đi đã được nhận bởi tài xế khác' toast"
+        5: "Driver can receive new trips immediately"
+
+# ================================
+# SOCKET EVENT HANDLING ARCHITECTURE
+# ================================
+socket_events:
+  trip_popup_closed:
+    datasource: "TripSocketDs"
+    listener: "_listenTripPopupClosed()"
+    event_class: "TripPopupClosedEntity"
+    trigger_event: "_OnTripPopupClosedReceivedEvent"
+    validation: "Only process if status == 'taken' AND isValid == true"
+    
+  existing_events:
+    trip_instant_popup: "New instant trip notifications"
+    current_trip: "Current trip status updates"
+    trip_deposit: "Deposit trip updates"
+    socket_errors: "Error handling"
+
+# ================================  
+# CRITICAL DEPENDENCIES & KEY CLASSES
+# ================================
+key_classes:
+  entities:
+    - TripPopupClosedEntity: "NEW - Parse trip_popup_closed socket events"
+    - SocketTripInstantEntity: "Instant trip popup data"
+    - SocketCurrentTripEntity: "Current trip information"
+    - SocketDepositTripModel: "Deposit trip data"
+    
+  usecases:
+    - ObserveTripPopupClosed: "NEW - Listen for popup closure events"
+    - ObserveTripInstantPopup: "Existing instant trip popup listener"
+    - UpdateTripStatusUsecase: "Update trip status to backend"
+    - SkipTripInstantUsecase: "Reject trip notifications"
+    
+  repositories:
+    - TripSocketRepository: "Abstract socket operations"
+    - TripSocketRepositoryImpl: "Concrete socket implementation"
+    - TripSocketDs: "Actual socket datasource"
+
+# ================================
+# DEVELOPMENT RULES & PATTERNS
+# ================================
+coding_rules:
+  state_management:
+    rule_1: "NEVER use local variables for popup state - always use bloc state"
+    rule_2: "_onTripPopupClosedReceived() must handle ALL popup types simultaneously"
+    rule_3: "Always check tripId matching before closing popups"
+    rule_4: "Use router.canPop() before router.pop() to avoid exceptions"
+    
+  socket_handling:
+    rule_1: "ALWAYS cancel streams in close() method"
+    rule_2: "Use Set<String> _handledTripIds for popup deduplication"
+    rule_3: "Validate event.payload before processing (isValid check)"
+    rule_4: "Add comprehensive debug logging for troubleshooting"
+    
+  business_logic:
+    rule_1: "NEVER close popups for trips accepted by current driver"
+    rule_2: "ALWAYS show user feedback when closing popups"
+    rule_3: "Clean ALL UI elements (dialogs, sheets, popups) for the closed trip"
+
+# ================================
+# TESTING SCENARIOS (CRITICAL FOR VERIFYING BUG FIX)
+# ================================
+critical_test_scenarios:
+  scenario_1: "Instant trip popup closure"
+    setup: "3 drivers receive instant popup, Driver A accepts"
+    verification: "Drivers B,C close popup via trip_popup_closed event"
+    
+  scenario_2: "Deposit trip popup closure"  
+    setup: "Multiple drivers see deposit reminder, Driver X accepts"
+    verification: "Other drivers close deposit popup + can receive new trips"
+    
+  scenario_3: "Current trip bottom sheet cleanup"
+    setup: "Driver Y viewing other driver's trip bottom sheet, other driver accepts"
+    verification: "Bottom sheet closes + all dialogs popped"
+    
+  scenario_4: "Trip deposits list filtering"
+    setup: "List shows 5 trips, one gets accepted elsewhere"
+    verification: "List updates to show only 4 remaining trips"
+    
+  scenario_5: "Multiple popup types simultaneously"
+    setup: "Driver has instant popup + deposit reminder + trip list, multiple acceptances"
+    verification: "Only matching popups closed, others remain active"
+
+# ================================
+# DEBUGGING & TROUBLESHOOTING
+# ================================
+debug_guidelines:
+  log_levels:
+    popup_closed: "'[POPUP CLOSED] Trip taken by another driver: {tripId}'"
+    popup_cleanup: "'[POPUP CLOSED] ✅ Closed {popup_type} popup: {tripId}'"
+    feedback: "'[POPUP CLOSED] 👋 Shown toast - can receive new trips'"
+    
+  break_points:
+    - "_onTripPopupClosedReceived()" entry point
+    - Each popup type cleanup logic
+    - Socket event reception and parsing
+    - State emission after popup closure
+    
+  common_issues:
+    duplicate_events: "Multiple close events for same trip (handled by _handledTripIds)"
+    missing_trip_id: "Invalid payload (handled by isValid check)"
+    current_driver_trip: "Don't close popup for accepting driver (userDriverId check)"
+
+# ================================
+# DEPLOYMENT & MAINTENANCE CHECKLIST
+# ================================
+deployment_checklist:
+  functionality:
+    - "All popup types close on other driver acceptance?"
+    - "Dialogs cleaned up properly (router.pop())?"
+    - "Toast notifications shown to users?"
+    - "Users can receive new trips immediately after closure?"
+    
+  performance:
+    - "No memory leaks in socket subscriptions?"
+    - "State updates only when necessary?"
+    - "Debug logging in production without performance impact?"
+    
+  reliability:
+    - "Error handling for malformed socket events?"
+    - "Graceful degradation if socket disconnects?"
+    - "Reconnection behavior for new drivers?"
+
+# ================================
+# FUTURE MODIFICATION GUIDELINES
+# ================================
+modification_guidelines:
+  adding_new_popup_types:
+    step_1: "Add state property to AcceptTripState"
+    step_2: "Add cleanup logic to _onTripPopupClosedReceived()"
+    step_3: "Add matching condition with tripId"
+    step_4: "Add test scenario for new popup type"
+    
+  modifying_socket_event:
+    step_1: "Update TripPopupClosedEntity parsing"
+    step_2: "Update validation logic in handler"
+    step_3: "Test with backend changes"
+    step_4: "Update debug logging accordingly"
+    
+  ui_flow_changes:
+    step_1: "Ensure new UI states are handled in popup closure"
+    step_2: "Update router.pop() logic if dialogs changed"
+    step_3: "Test edge cases and error conditions"
+    step_4: "Document changes in this YAML file"
+
+# ================================  
+# MAINTENANCE: HOW TO READ THIS CODEBASE
+# ================================
+for_developers:
+  read_order:
+    1: "Read this development guide first (business context)"
+    2: "Check AcceptTripBloc handlers (_onTripPopupClosedReceived is critical)"
+    3: "Review AcceptTripState properties for state management"
+    4: "Examine socket datasource for event handling"
+    5: "Test with real socket connection for popup closure flows"
+    
+  key_files_to_focus:
+    - "accept_trip_bloc.dart" - Main business logic
+    - "accept_trip_state.dart" - State structure  
+    - "accept_trip_screen.dart" - UI coordination
+    - "data/source/trip_socket_ds.dart" - Socket event registration
+    - "domain/entities/trip/trip_popup_closed_entity.dart" - Event parsing
+  
+  understanding_the_flow:
+    "Think in terms of event-driven architecture: 
+     Socket Event → EventBus → BLoC Handler → State Update → UI Response"
+
+last_updated: "2025-12-02"
+version: "2.0 - Popup Closure System Implementation"
+notes: "This file represents the complete business logic for the trip acceptance popup closure system. Always consult this before making changes to ensure business logic consistency."

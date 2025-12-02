@@ -21,6 +21,7 @@ import 'package:carbooking/domain/entities/common/check_renew_status_entity.dart
 import 'package:carbooking/domain/entities/trip/socket_current_trip_entity.dart';
 import 'package:carbooking/domain/entities/trip/socket_tripInstant_entity.dart';
 import 'package:carbooking/domain/entities/auth/user_entity.dart';
+import 'package:carbooking/domain/entities/trip/trip_popup_closed_entity.dart';
 import 'package:carbooking/domain/entities/wallet/wallet_entity.dart';
 import 'package:carbooking/domain/enums/accept_trip_popup_type.dart';
 import 'package:carbooking/domain/enums/account_status.dart';
@@ -43,6 +44,7 @@ import 'package:carbooking/domain/usecases/trip_instant/get_current_trip.dart';
 import 'package:carbooking/domain/usecases/trip_instant/get_current_trip_usecase.dart';
 import 'package:carbooking/domain/usecases/trip_instant/observe_current_trip_instant.dart';
 import 'package:carbooking/domain/usecases/trip_instant/observe_trip_instant_popup.dart';
+import 'package:carbooking/domain/usecases/trip_instant/observe_trip_popup_closed.dart';
 import 'package:carbooking/domain/usecases/trip_instant/skip_trip_instant_usecase.dart';
 import 'package:carbooking/domain/usecases/trip_instant/update_trip_status_usecase.dart';
 import 'package:carbooking/domain/usecases/trip_instant/update_user_location_usecase.dart';
@@ -82,6 +84,8 @@ class AcceptTripBloc extends BaseBloc<AcceptTripEvent, AcceptTripState> {
   final GetCurrentTripInstant getCurrentTripInstant;
   final GetCurrentTripUsecase getCurrentTripUsecase;
   final ObserveTripDepositReminderPopup observeTripDepositReminderPopup;
+  final ObserveTripPopupClosed
+      observeTripPopupClosed; // ✅ Trip popup closed kill switch
 
   ///////////////////////////////////////////////////////////////////////////////////
   // 📡 STREAM SUBSCRIPTIONS
@@ -93,6 +97,7 @@ class AcceptTripBloc extends BaseBloc<AcceptTripEvent, AcceptTripState> {
   StreamSubscription? _onReloadSub; // ✅ Reload wallet
   StreamSubscription? _tripDepositPopup;
   StreamSubscription? _tripDeposiRemindertPopup;
+  StreamSubscription? _tripPopupClosedSub; // ✅ Trip popup closed kill switch
 
   /// ✅ TRACKING: TripIds đã xử lý → Không hiển thị popup lại
   final Set<String> _handledTripIds = <String>{};
@@ -120,6 +125,7 @@ class AcceptTripBloc extends BaseBloc<AcceptTripEvent, AcceptTripState> {
     required this.getCurrentTripUsecase,
     required this.observeTripDepositReminderPopup,
     required this.cancelTripDepositUsecase,
+    required this.observeTripPopupClosed,
   }) : super(const AcceptTripState()) {
     // ✅ REGISTER tất cả events
     on<_InitialEvent>(_onInitial);
@@ -136,6 +142,7 @@ class AcceptTripBloc extends BaseBloc<AcceptTripEvent, AcceptTripState> {
     on<_ListenTripDepositsEvent>(_onListenTripDeposits);
     on<_ListenTripDepositsReminderPopup>(_onSocketTripReminderPopup);
     on<_SkipTripDepositEvent>(_onSkipTripDeposit);
+    on<_OnTripPopupClosedReceivedEvent>(_onTripPopupClosedReceived);
   }
 
   // Load ví + GPS + User + Start tất cả listeners
@@ -182,6 +189,7 @@ class AcceptTripBloc extends BaseBloc<AcceptTripEvent, AcceptTripState> {
     _listenCurrentTrip();
     _listenTripDepositsReminderPopup();
     _listenSocketErrors();
+    _listenTripPopupClosed(); // ✅ NEW: Trip popup closed kill switch
     _newRoom();
     try {
       final currentTrip = await getCurrentTripUsecase();
@@ -449,6 +457,76 @@ class AcceptTripBloc extends BaseBloc<AcceptTripEvent, AcceptTripState> {
     }
   }
 
+  /// 🛑 TRIP POPUP CLOSED: Kill switch for other drivers when trip is taken
+  Future<void> _onTripPopupClosedReceived(
+      _OnTripPopupClosedReceivedEvent event, Emitter<AcceptTripState> emit) async {
+    final popupClosedData = event.popupClosedData;
+
+    if (!popupClosedData.isTripTakenByAnother) return;
+
+    final closedTripId = popupClosedData.tripId;
+    debugPrint('[POPUP CLOSED] Trip taken by another driver: $closedTripId');
+
+    // 🎯 COMPREHENSIVE POPUP CLEANUP - Handle ALL popup types
+    bool foundAndClosedPopup = false;
+
+    // 1️⃣ Close Instant Trip Popup
+    final currentInstantTripId = state.tripInstantPopupData?.tripId;
+    if (currentInstantTripId == closedTripId && currentInstantTripId != null) {
+      emit(state.copyWith(tripInstantPopupData: null));
+      foundAndClosedPopup = true;
+      debugPrint('[POPUP CLOSED] ✅ Closed instant trip popup: $closedTripId');
+    }
+
+    // 2️⃣ Close Deposit Reminder Popup
+    final currentDepositTripId = state.tripDepositReminderPopupData?.id;
+    if (currentDepositTripId == closedTripId && currentDepositTripId != null) {
+      emit(state.copyWith(tripDepositReminderPopupData: null));
+      foundAndClosedPopup = true;
+      debugPrint('[POPUP CLOSED] ✅ Closed deposit reminder popup: $closedTripId');
+    }
+
+    // 3️⃣ Close Current Trip Data (if this is the current active trip)
+    final currentTripId = state.currentTripData?.id;
+    if (currentTripId == closedTripId && currentTripId != null) {
+      // Only if this driver hasn't accepted this trip
+      if (state.currentTripData?.userDriverData?.userId != state.userEntity?.id) {
+        emit(state.copyWith(currentTripData: null));
+        foundAndClosedPopup = true;
+        debugPrint('[POPUP CLOSED] ✅ Closed other driver\'s current trip: $closedTripId');
+        
+        // Close any open dialogs
+        while (router.canPop()) {
+          router.pop();
+        }
+      }
+    }
+
+    // 4️⃣ Remove fromtrip deposits list
+    final updatedDeposits = state.tripDeposits
+        .where((deposit) => deposit.id != closedTripId)
+        .toList();
+    if (updatedDeposits.length != state.tripDeposits.length) {
+      emit(state.copyWith(tripDeposits: updatedDeposits));
+      foundAndClosedPopup = true;
+      debugPrint('[POPUP CLOSED] ✅ Removed from deposits list: $closedTripId');
+    }
+
+    // 🎯 Show feedback only if we actually closed something
+    if (foundAndClosedPopup) {
+      // Mark as handled to prevent future popups for same trip
+      _handledTripIds.add(closedTripId);
+      
+      // Show user feedback
+      if (state.isEnableReceiveTrip) {
+        ToastUtils.showError('Chuyến đi đã được nhận bởi tài xế khác');
+        debugPrint('[POPUP CLOSED] 👋 Shown toast to user - can receive new trips now');
+      }
+    } else {
+      debugPrint('[POPUP CLOSED] ℹ️ No active popup found for trip: $closedTripId');
+    }
+  }
+
   ///////////////////////////////////////////////////////////////////////////////////
   // 📡 SOCKET LISTENERS (EXTENSION)
   ///////////////////////////////////////////////////////////////////////////////////
@@ -462,6 +540,8 @@ class AcceptTripBloc extends BaseBloc<AcceptTripEvent, AcceptTripState> {
     await _newRoomSub?.cancel();
     await _onReloadSub?.cancel();
     await _tripDepositPopup?.cancel();
+    await _tripDeposiRemindertPopup?.cancel();
+    await _tripPopupClosedSub?.cancel(); // ✅ Cleanup popup closed subscription
     _handledTripIds.clear();
     return super.close();
   }
@@ -527,6 +607,24 @@ extension AcceptTripBlocExtension on AcceptTripBloc {
     });
   }
 
+  /// 🛑 LISTEN TRIP POPUP CLOSED: Kill switch for other drivers
+  void _listenTripPopupClosed() {
+    _tripPopupClosedSub?.cancel(); // ✅ Avoid duplicate
+
+    _tripPopupClosedSub = observeTripPopupClosed().listen((popupClosedData) {
+      try {
+        if (!popupClosedData.isValid) return;
+
+        debugPrint(
+            '[POPUP CLOSED] Received: tripId=${popupClosedData.tripId}, status=${popupClosedData.popupStatus}');
+
+        add(AcceptTripEvent.onTripPopupClosedReceived(popupClosedData));
+      } catch (err, st) {
+        debugPrint('[POPUP CLOSED] error: $err\n$st');
+      }
+    });
+  }
+
   /// 🌐 UPDATE ONLINE: Update isOnline lên server
   Future<void> _updateIsUserOnline(bool isOnline) async {
     final userId = state.userEntity?.id;
@@ -549,4 +647,5 @@ extension AcceptTripBlocExtension on AcceptTripBloc {
       add(AcceptTripEvent.receiveNewRoom(newRoom));
     });
   }
-}
+
+  }

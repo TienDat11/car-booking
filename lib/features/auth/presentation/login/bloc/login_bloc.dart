@@ -1,4 +1,3 @@
-// Flutter imports:
 import 'package:carbooking/core/di/di_setup.dart';
 import 'package:carbooking/core/error/app_exception.dart';
 import 'package:carbooking/core/routes/app_router.dart';
@@ -46,13 +45,19 @@ class LoginBloc extends BaseBloc<LoginEvent, LoginState> {
     on<_ContactZaloEvent>(_onContactZalo);
   }
 
-  void _onInitial(_InitialEvent event, Emitter<LoginState> emit) {}
+  void _onInitial(_InitialEvent event, Emitter<LoginState> emit) {
+    emit(state.copyWith(
+      isLoading: false,
+      errorMessage: '',
+      success: false,
+    ));
+  }
 
   Future<void> _onLoginRequest(
     _LoginRequestEvent event,
     Emitter<LoginState> emit,
   ) async {
-    emit(state.copyWith(isLoading: true, errorMessage: ''));
+    emit(state.copyWith(isLoading: true, errorMessage: '', success: false));
 
     try {
       // Lấy deviceId
@@ -67,17 +72,13 @@ class LoginBloc extends BaseBloc<LoginEvent, LoginState> {
       setAccessTokenUseCase(tokens.accessToken);
       setRefreshTokenUseCase(tokens.refreshToken);
 
-      // Chuyển sang Main
-      router.pushAndPopUntil(
-        const MainRoute(),
-        predicate: (_) => false,
-      );
-
-      emit(state.copyWith(isLoading: false));
+      // Emit success để UI xử lý navigation
+      emit(state.copyWith(isLoading: false, success: true));
     } on AppException catch (e) {
       emit(state.copyWith(
         isLoading: false,
         errorMessage: e.message,
+        success: false,
       ));
     }
   }

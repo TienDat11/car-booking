@@ -27,7 +27,6 @@ import 'package:carbooking/core/utils/notification_utils.dart';
 import 'package:carbooking/core/utils/permission_utils.dart';
 import 'package:carbooking/core/utils/toast_utils.dart';
 
-// Background handler
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
@@ -53,89 +52,123 @@ final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
 
 Future<void> initial() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  await dotenv.load(fileName: ".env");
-  await setupLocator();
+  try {
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  } catch (e) {
+    rethrow;
+  }
 
-  // Cấu hình background handler
+  try {
+    await dotenv.load(fileName: ".env");
+  } catch (e) {
+    rethrow;
+  }
+  try {
+    await setupLocator();
+  } catch (e) {
+    rethrow;
+  }
+
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
-
-  // Xin quyền
-  await PermissionManager.requestAllPermissions();
-  await FirebaseMessaging.instance.requestPermission();
-
-  // Khởi tạo notification
-  await NotificationUtils.initialize();
-
-  // Lấy FCM token
-  if (Platform.isAndroid) {
-    String? token = await FirebaseMessaging.instance.getToken();
-    print("FCM Token (Android): $token");
-  } else {
-    print("Not Android, skip FCM token fetch.");
+  try {
+    await PermissionManager.requestAllPermissions()
+        .timeout(const Duration(seconds: 5));
+  } catch (e) {
+    // TODO: Continue anyway
+  }
+  try {
+    await FirebaseMessaging.instance.requestPermission()
+        .timeout(const Duration(seconds: 5));
+  } catch (e) {
+    // TODO: Continue anyway
   }
 
-  // Foreground notifications
+  try {
+    await NotificationUtils.initialize()
+        .timeout(const Duration(seconds: 5));
+  } catch (e) {
+    // TODO: Continue anyway
+  }
+
+  try {
+    if (Platform.isAndroid) {
+      await FirebaseMessaging.instance.getToken()
+          .timeout(const Duration(seconds: 5));
+    }
+  } catch (e) {
+    // TODO: Continue anyway
+  }
+
   FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
-    final notifi = message.data;
-    print('Notification FCM: $notifi');
-    await NotificationUtils.showNotification(message);
+    try {
+      final notifi = message.data;
+      await NotificationUtils.showNotification(message);
 
-    final notiIconType = NotificationIconType.fromValue(notifi['iconType']);
+      final notiIconType = NotificationIconType.fromValue(notifi['iconType']);
 
-    ToastUtils.showTopNotification(
-      icon: notiIconType.icon,
-      onTap: () {
-        _handleMessage(message);
-      },
-      title: notifi['title'],
-      subTitle: notifi['body'],
-    );
+      ToastUtils.showTopNotification(
+        icon: notiIconType.icon,
+        onTap: () {
+          _handleMessage(message);
+        },
+        title: notifi['title'],
+        subTitle: notifi['body'],
+      );
+    } catch (e) {
+      // TODO: Continue anyway
+    }
   });
 
-  // App từ terminated state mở từ notification
-  final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
-  if (initialMessage != null) {
-    _handleMessage(initialMessage);
+  try {
+    final initialMessage = await FirebaseMessaging.instance.getInitialMessage()
+        .timeout(const Duration(seconds: 3));
+    if (initialMessage != null) {
+      _handleMessage(initialMessage);
+    }
+  } catch (e) {
+    // TODO: Continue anyway
   }
 
-  // Nhấn thông báo khi app background
   FirebaseMessaging.onMessageOpenedApp.listen(_handleMessage);
 }
 
-// Handle navigation when user taps notification
 Future<void> _handleMessage(RemoteMessage message) async {
-  final notifi = message.data;
-  final notiType = NotificationType.fromValue(notifi['type']);
-  final router = di.get<AppRouter>();
-  await Future.microtask(() async {
-    switch (notiType) {
-      case NotificationType.plus:
-      case NotificationType.minus:
-      case NotificationType.wallet:
-      case NotificationType.deposit:
-        await router.push(RidePointDetailRoute(transactionId: notifi['data']));
-        break;
-      case NotificationType.airport:
-      case NotificationType.tour:
-      case NotificationType.instant:
-        await router.push(ActivityTripDetailRoute(tripId: notifi['data']));
-        break;
-      case NotificationType.chat:
-        await router.push(ChatDetailRoute(roomId: notifi['data']));
-        break;
-      case NotificationType.listDeposit:
-        await router.push(const AvailableDepositTripRoute());
-        break;
-      default:
-        print("⚠️ Không xác định loại thông báo: ${notifi['iconType']}");
-    }
-  });
+  try {
+    final notifi = message.data;
+    final notiType = NotificationType.fromValue(notifi['type']);
+    final router = di.get<AppRouter>();
+    
+    await Future.microtask(() async {
+      switch (notiType) {
+        case NotificationType.plus:
+        case NotificationType.minus:
+        case NotificationType.wallet:
+        case NotificationType.deposit:
+          await router.push(RidePointDetailRoute(transactionId: notifi['data']));
+          break;
+        case NotificationType.airport:
+        case NotificationType.tour:
+        case NotificationType.instant:
+          await router.push(ActivityTripDetailRoute(tripId: notifi['data']));
+          break;
+        case NotificationType.chat:
+          await router.push(ChatDetailRoute(roomId: notifi['data']));
+          break;
+        case NotificationType.listDeposit:
+          await router.push(const AvailableDepositTripRoute());
+          break;
+        default:
+          break;
+      }
+    });
+  } catch (e) {
+    // Ignore navigation errors
+  }
 }
 
 class GlassesApplication extends StatelessWidget {

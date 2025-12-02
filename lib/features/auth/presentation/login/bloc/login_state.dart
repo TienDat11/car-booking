@@ -7,5 +7,6 @@ class LoginState with _$LoginState implements BaseState {
     @Default(false) bool isInitialLoading,
     @Default(false) bool isLoading,
     @Default('') String errorMessage,
+    @Default(false) bool success,
   }) = _LoginState;
 }
