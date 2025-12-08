@@ -46,11 +46,11 @@ import 'package:carbooking/core/widgets/bottombar/custom_bottom_bar.dart';
 import 'package:carbooking/core/widgets/button/custom_outline_button.dart';
 import 'package:carbooking/core/widgets/common/base_view.dart';
 import 'package:carbooking/core/widgets/common/pickup_dropoff_widget.dart';
-import 'package:carbooking/core/widgets/map/custom_map.dart';
+import 'package:carbooking/core/widgets/map/goong_map_widget.dart';
 import 'package:carbooking/core/widgets/text/custom_text.dart';
 import 'package:carbooking/core/utils/notification_utils.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:map4d_map/map4d_map.dart';
+import 'package:maplibre_gl/maplibre_gl.dart';
 
 @RoutePage()
 class DriverFindingScreen extends StatefulWidget {
@@ -64,7 +64,7 @@ class DriverFindingScreen extends StatefulWidget {
 
 class _DriverFindingScreenState extends State<DriverFindingScreen> {
   late DriverFindingBloc _bloc;
-  MFMapViewController? _mapController;
+  MaplibreMapController? _mapController;
   @override
   void initState() {
     super.initState();
@@ -163,20 +163,19 @@ class _DriverFindingScreenState extends State<DriverFindingScreen> {
             final pickup = tripDetail.pickupLocation.coordinates;
             final dropoff = tripDetail.dropoffLocation.coordinates;
 
-            final pickupLatLng = MFLatLng(pickup?.lat ?? 0, pickup?.lng ?? 0);
-            final dropoffLatLng =
-                MFLatLng(dropoff?.lat ?? 0, dropoff?.lng ?? 0);
+            final pickupLatLng = LatLng(pickup?.lat ?? 0, pickup?.lng ?? 0);
+            final dropoffLatLng = LatLng(dropoff?.lat ?? 0, dropoff?.lng ?? 0);
 
-            // ✅ Khi đã có dữ liệu thì cập nhật vị trí camera
+            // Khi đã có dữ liệu thì cập nhật vị trí camera
             SchedulerBinding.instance.addPostFrameCallback((_) {
               if (_mapController != null) {
-                final adjustedLat =
-                    pickupLatLng.latitude - 0.0009; // lệch xuống
+                final adjustedLat = pickupLatLng.latitude - 0.0009;
                 final adjustedLng = pickupLatLng.longitude;
 
-                _mapController!.moveCamera(
-                  MFCameraUpdate.newLatLng(
-                    MFLatLng(adjustedLat, adjustedLng),
+                _mapController!.animateCamera(
+                  CameraUpdate.newLatLngZoom(
+                    LatLng(adjustedLat, adjustedLng),
+                    18,
                   ),
                 );
               }
@@ -184,26 +183,22 @@ class _DriverFindingScreenState extends State<DriverFindingScreen> {
 
             return Stack(
               children: [
-                Map4dCustom(
-                  initialCameraPosition: MFCameraPosition(
-                    target: pickupLatLng,
-                    zoom: 18.0,
-                  ),
-                  onMapCreated: (controller) {
+                GoongMapWidget(
+                  initialCenter: pickupLatLng,
+                  initialZoom: 18.0,
+                  onMapReady: (controller) {
                     _mapController = controller;
                   },
-                  markers: {
-                    MFMarker(
-                      markerId: const MFMarkerId('pickup'),
+                  markers: [
+                    GoongMarker(
                       position: pickupLatLng,
-                      infoWindow: const MFInfoWindow(title: 'Điểm đón'),
+                      title: 'Điểm đón',
                     ),
-                    MFMarker(
-                      markerId: const MFMarkerId('dropoff'),
+                    GoongMarker(
                       position: dropoffLatLng,
-                      infoWindow: const MFInfoWindow(title: 'Điểm đến'),
+                      title: 'Điểm đến',
                     ),
-                  },
+                  ],
                 ),
                 Positioned(
                   top: MediaQuery.of(context).padding.top + 12,

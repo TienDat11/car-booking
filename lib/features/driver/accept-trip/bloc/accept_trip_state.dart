@@ -19,5 +19,6 @@ class AcceptTripState with _$AcceptTripState implements BaseState {
     SocketDepositTripModel? tripDepositReminderPopupData,
     @Default([]) List<SocketDepositTripModel> tripDeposits,
     UserEntity? userEntity,
+    @Default(false) bool shouldForceClosePopup,
   }) = _AcceptTripState;
 }

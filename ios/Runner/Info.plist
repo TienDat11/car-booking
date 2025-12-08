@@ -26,18 +26,20 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<key>Map4dMapAccessKey</key>
-	<string>d2cacb671af57469072070569e10c87b</string>
+	<key>MGLMapboxAccessToken</key>
+	<string>JRuxQtKbdMCH10Ez4qo0mchlRzqNF4M76CgMLaTG</string>
+	<key>MGLMapboxMetricsEnabledSettingShownInApp</key>
+	<true/>
 	<key>MinimumOSVersion</key>
 	<string>14.0</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Ứng dụng cần quyền truy cập camera để chụp ảnh.</string>
-	<key>NSLocationAlwaysUsageDescription</key>
-	<string>App cần vị trí chạy nền để ...</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>App cần vị trí để ...</string>
+	<string>Carbooking cần truy cập vị trí của bạn để tài xế có thể đón bạn chính xác và hiển thị các điểm đến gần nhất.</string>
+	<key>NSLocationAlwaysUsageDescription</key>
+	<string>Carbooking cần truy cập vị trí liên tục để theo dõi hành trình và cập nhật vị trí xe cho tài xế.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-    <string>Ứng dụng cần truy cập vị trí của bạn để cung cấp dịch vụ chính xác hơn.</string>
+	<string>Carbooking cần truy cập vị trí của bạn để tài xế đón bạn chính xác, theo dõi hành trình và hiển thị các điểm đến gần nhất.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Ứng dụng cần quyền truy cập thư viện ảnh.</string>
 	<key>NSUserTrackingUsageDescription</key>

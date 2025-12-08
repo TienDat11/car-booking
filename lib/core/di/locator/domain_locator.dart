@@ -79,6 +79,7 @@ void setupDomainLocator() {
   di.registerFactory(() => ObserveUserLocation(di()));
   di.registerFactory(() => GetTripDetailUsecase(di()));
   di.registerFactory(() => GetCurrentTripUsecase(di.get()));
+  di.registerFactory(() => ObserveTripPopupClosed(di()));
 
   // Error Handling UseCases
   di.registerFactory(() => ObserveSocketErrors(di()));
@@ -94,13 +95,12 @@ void setupDomainLocator() {
       () => AutoRenewalSubscriptionUsecase(subscriptionRepository: di.get()));
   di.registerFactory(
       () => CheckRenewStatusUsecase(subscriptionRepository: di.get()));
-  // map 4d
-  di.registerFactory(() => FetchSuggestionUsecase(di.get(), di.get()));
-  di.registerFactory(() => GetCurrentPositionUsecase(
-        di.get(),
-      ));
-  di.registerFactory(() => FetchGeoCodeUsecase(di.get(), di.get()));
-  di.registerFactory(() => FetchNearbySearchUsecase(di.get(), di.get()));
+  
+  // Location & Goong
+  di.registerFactory(() => GetCurrentPositionUsecase(di.get()));
+  di.registerFactory(() => FetchGoongAutocompleteUsecase(di.get(), di.get()));
+  di.registerFactory(() => FetchGoongPlaceDetailUsecase(di.get()));
+  di.registerFactory(() => FetchGoongReverseGeocodeUsecase(di.get()));
 
   // chat
   di.registerFactory(() => GetListChatRoomsUsecase(chatRepository: di.get()));

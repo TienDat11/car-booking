@@ -61,13 +61,13 @@ Future<void> setupDataLocator() async {
     () => SubscriptionsRepositoryImpl(apiClient: di.get()),
   );
 
-  //map4d
-  di.registerLazySingleton<Map4dPlacesRepository>(
-      () => Map4dPlacesRepositoryImpl(di.get()));
-  di.registerLazySingleton<Map4dDs>(() => Map4dDs(di.get()));
+  // Location & Goong
   di.registerLazySingleton<LocationDs>(() => LocationDs());
   di.registerLazySingleton<LocationRepository>(
       () => LocationRepositoryImpl(di.get()));
+  di.registerLazySingleton<GoongDs>(() => GoongDs(di.get()));
+  di.registerLazySingleton<GoongRepository>(
+      () => GoongRepositoryImpl(di.get()));
 
   //notifi
   di.registerLazySingleton<NotiSocketRepository>(

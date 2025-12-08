@@ -86,3 +86,10 @@ build-apk/
 
 # FVM Version Cache
 .fvm/
+
+# Migration specs (internal docs)
+**/GOONG_*.yaml
+**/GOONG_*.yml
+**/*_SPEC.yaml
+**/*_GUIDE.yaml
+**/BRSE_*.md

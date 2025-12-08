@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:bloc/bloc.dart';
 import 'package:carbooking/core/base/base_bloc.dart';
 import 'package:carbooking/core/base/base_event.dart';
@@ -9,7 +10,7 @@ import 'package:carbooking/core/routes/app_router.gr.dart';
 import 'package:carbooking/core/utils/string_utils.dart';
 import 'package:carbooking/core/utils/toast_utils.dart';
 import 'package:carbooking/core/utils/vn_address_parser.dart';
-import 'package:carbooking/data/model/map4d/place_result_model.dart';
+import 'package:carbooking/data/data-source/location_ds.dart';
 import 'package:carbooking/data/request/booking/booking_airport_body.dart';
 import 'package:carbooking/data/request/booking/booking_instant_body.dart';
 import 'package:carbooking/data/request/booking/booking_tour_body.dart';
@@ -20,8 +21,7 @@ import 'package:carbooking/domain/enums/enum.dart';
 import 'package:carbooking/domain/enums/rental_duration.dart';
 import 'package:carbooking/domain/enums/trip_scope.dart';
 import 'package:carbooking/domain/enums/type_price.dart';
-import 'package:carbooking/domain/usecases/map4d/fetch_geo_code_usecase.dart';
-import 'package:carbooking/domain/usecases/map4d/fetch_suggestion_usecase.dart';
+import 'package:carbooking/domain/usecases/goong/fetch_goong_reverse_geocode_usecase.dart';
 import 'package:carbooking/domain/usecases/trip-deposit/booking_tour_usecase.dart';
 import 'package:carbooking/domain/usecases/trip-deposit/car_booking_airport_usecase.dart';
 import 'package:carbooking/domain/usecases/trip_instant/car_booking_now_usecase.dart';
@@ -36,8 +36,8 @@ part 'car_booking_bloc.freezed.dart';
 class CarBookingBloc extends BaseBloc<CarBookingEvent, CarBookingState> {
   final AppRouter router;
   final GetAccountProfileUsecase getAccountProfileUsecase;
-  final FetchSuggestionUsecase fetchSuggestionUsecase;
-  final FetchGeoCodeUsecase fetchGeoCodeUsecase;
+  final LocationDs locationDs;
+  final FetchGoongReverseGeocodeUsecase fetchReverseGeocodeUsecase;
 
   final CarBookingInstantUsecase carBookingNowUsecase;
   final CarBookingAirportUsecase carBookingAirportUsecase;
@@ -46,9 +46,9 @@ class CarBookingBloc extends BaseBloc<CarBookingEvent, CarBookingState> {
 
   CarBookingBloc(
       this.getAccountProfileUsecase,
-      this.fetchSuggestionUsecase,
+      this.locationDs,
       this.router,
-      this.fetchGeoCodeUsecase,
+      this.fetchReverseGeocodeUsecase,
       this.carBookingNowUsecase,
       this.carBookingAirportUsecase,
       this.bookingTourUsecase,
@@ -73,31 +73,39 @@ class CarBookingBloc extends BaseBloc<CarBookingEvent, CarBookingState> {
 
   Future<void> _onInitial(_Initial event, Emitter<CarBookingState> emit) async {
     try {
-      // Chạy song song để tối ưu thời gian
-      final results = await Future.wait([
-        getAccountProfileUsecase(),
-        fetchGeoCodeUsecase(),
-      ]);
+      final user = await getAccountProfileUsecase();
 
-      final user = results[0] as UserEntity?;
-      final placeResult = results[1] as PlaceResult;
+      final position = await locationDs.getCurrentPosition();
+      String? province;
 
-      final province = placeResult.address != null
-          ? parseVietnameseAddress(placeResult.address!).province
-          : null;
-      if (placeResult.location?.lat != null &&
-          placeResult.location?.lng != null &&
-          province != null) {
-        await updateUserLocationUsecase.call(
-            placeResult.location!.lat!, placeResult.location!.lng!, province);
+      if (position != null) {
+        try {
+          final geocodeResult = await fetchReverseGeocodeUsecase(
+            position.latitude,
+            position.longitude,
+          );
+
+          province = parseVietnameseAddress(geocodeResult.formattedAddress).province;
+
+          if (province != null) {
+            await updateUserLocationUsecase.call(
+              position.latitude,
+              position.longitude,
+              province,
+            );
+          }
+        } catch (e) {
+          print('⚠️ Error fetching reverse geocode: $e');
+        }
       }
+
       emit(state.copyWith(
-          user: user,
-          currentProvince: province ?? 'N/A',
-          tourProvinceSelected: province ?? 'N/A'));
+        user: user,
+        currentProvince: province ?? 'N/A',
+        tourProvinceSelected: province ?? 'N/A',
+      ));
     } catch (e) {
-      // log hoặc xử lý error
-      print('Error in _onInitial: $e');
+      debugPrint('Error in _onInitial: $e');
     }
   }
 
@@ -111,7 +119,9 @@ class CarBookingBloc extends BaseBloc<CarBookingEvent, CarBookingState> {
   //Chọn địa điểm đón
   Future<void> _onPickUpLocation(
       _PickupLocationEvent event, Emitter<CarBookingState> emit) async {
-    final locationBody = await router.push<LocationBody>(MapRoute());
+    final locationBody = await router.push<LocationBody>(
+      MapRoute(initialLocation: state.pickupLocationBody),
+    );
 
     if (locationBody != null) {
       final dropOff = state.dropOffLocationBody;
@@ -131,16 +141,16 @@ class CarBookingBloc extends BaseBloc<CarBookingEvent, CarBookingState> {
     }
   }
 
-  //Chọn địa điểm trả
   Future<void> _onDropOffLocation(
       _DropOffLocationEvent event, Emitter<CarBookingState> emit) async {
-    final locationBody = await router.push<LocationBody>(MapRoute());
+    final locationBody = await router.push<LocationBody>(
+      MapRoute(initialLocation: state.dropOffLocationBody),
+    );
 
     if (locationBody != null) {
       final pickup = state.pickupLocationBody;
 
       if (pickup != null) {
-        // Người dùng đã có điểm đón → kiểm tra trùng
         _isSameLocation(
           pickup,
           locationBody,
@@ -148,7 +158,6 @@ class CarBookingBloc extends BaseBloc<CarBookingEvent, CarBookingState> {
           isPickupSelectedLater: false,
         );
       } else {
-        // Nếu chưa có điểm đón → cập nhật bình thường
         emit(state.copyWith(dropOffLocationBody: locationBody));
       }
     }
