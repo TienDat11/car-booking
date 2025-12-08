@@ -140,15 +140,116 @@ AddressParts parseVietnameseAddress(String input) {
     }
   }
 
-  final displayPartsForName = <String>[];
-  if (houseNumber != null && houseNumber.isNotEmpty) {
-    displayPartsForName.add(houseNumber);
+  // FALLBACK CITY (full VN 63 tỉnh)
+  // ------------------------
+  if (province == null) {
+    final lower = original.toLowerCase();
+
+    final Map<String, List<String>> provinceKeywords = {
+      'Hà Nội': ['hà nội', 'ha noi', 'hn'],
+      'Hồ Chí Minh': [
+        'hồ chí minh',
+        'ho chi minh',
+        'hcm',
+        'sài gòn',
+        'sai gon',
+        'sg'
+      ],
+      'Đà Nẵng': ['đà nẵng', 'da nang'],
+      'Hải Phòng': ['hải phòng', 'hai phong'],
+      'Cần Thơ': ['cần thơ', 'can tho'],
+      'An Giang': ['an giang'],
+      'Bà Rịa - Vũng Tàu': ['bà rịa', 'ba ria', 'vũng tàu', 'vung tau'],
+      'Bắc Giang': ['bắc giang', 'bac giang'],
+      'Bắc Kạn': ['bắc kạn', 'bac kan'],
+      'Bạc Liêu': ['bạc liêu', 'bac lieu'],
+      'Bắc Ninh': ['bắc ninh', 'bac ninh'],
+      'Bến Tre': ['bến tre', 'ben tre'],
+      'Bình Định': ['bình định', 'binh dinh', 'quy nhơn', 'quy nhon'],
+      'Bình Dương': ['bình dương', 'binh duong'],
+      'Bình Phước': ['bình phước', 'binh phuoc'],
+      'Bình Thuận': ['bình thuận', 'binh thuan', 'phan thiết', 'phan thiet'],
+      'Cà Mau': ['cà mau', 'ca mau'],
+      'Cao Bằng': ['cao bằng', 'cao bang'],
+      'Đắk Lắk': ['đắk lắk', 'dak lak', 'buôn ma thuột', 'buon ma thuot'],
+      'Đắk Nông': ['đắk nông', 'dak nong'],
+      'Điện Biên': ['điện biên', 'dien bien'],
+      'Đồng Nai': ['đồng nai', 'dong nai', 'biên hòa', 'bien hoa'],
+      'Đồng Tháp': ['đồng tháp', 'dong thap'],
+      'Gia Lai': ['gia lai', 'pleiku'],
+      'Hà Giang': ['hà giang', 'ha giang'],
+      'Hà Nam': ['hà nam', 'ha nam'],
+      'Hà Tĩnh': ['hà tĩnh', 'ha tinh'],
+      'Hải Dương': ['hải dương', 'hai duong'],
+      'Hậu Giang': ['hậu giang', 'hau giang'],
+      'Hòa Bình': ['hòa bình', 'hoa binh'],
+      'Hưng Yên': ['hưng yên', 'hung yen'],
+      'Khánh Hòa': ['khánh hòa', 'khanh hoa', 'nha trang'],
+      'Kiên Giang': ['kiên giang', 'kien giang', 'phú quốc', 'phu quoc'],
+      'Kon Tum': ['kon tum'],
+      'Lai Châu': ['lai châu', 'lai chau'],
+      'Lâm Đồng': [
+        'lâm đồng',
+        'lam dong',
+        'đà lạt',
+        'da lat',
+        'liên khương',
+        'lien khuong'
+      ],
+      'Lạng Sơn': ['lạng sơn', 'lang son'],
+      'Lào Cai': ['lào cai', 'lao cai', 'sa pa', 'sapa'],
+      'Long An': ['long an'],
+      'Nam Định': ['nam định', 'nam dinh'],
+      'Nghệ An': ['nghệ an', 'nghe an', 'vinh'],
+      'Ninh Bình': ['ninh bình', 'ninh binh', 'tràng an', 'trang an'],
+      'Ninh Thuận': ['ninh thuận', 'ninh thuan', 'phan rang'],
+      'Phú Thọ': ['phú thọ', 'phu tho'],
+      'Phú Yên': ['phú yên', 'phu yen', 'tuy hòa', 'tuy hoa'],
+      'Quảng Bình': ['quảng bình', 'quang binh', 'đồng hới', 'dong hoi'],
+      'Quảng Nam': [
+        'quảng nam',
+        'quang nam',
+        'hội an',
+        'hoi an',
+        'tam kỳ',
+        'tam ky'
+      ],
+      'Quảng Ngãi': ['quảng ngãi', 'quang ngai'],
+      'Quảng Ninh': ['quảng ninh', 'quang ninh', 'hạ long', 'ha long'],
+      'Quảng Trị': ['quảng trị', 'quang tri'],
+      'Sóc Trăng': ['sóc trăng', 'soc trang'],
+      'Sơn La': ['sơn la', 'son la'],
+      'Tây Ninh': ['tây ninh', 'tay ninh'],
+      'Thái Bình': ['thái bình', 'thai binh'],
+      'Thái Nguyên': ['thái nguyên', 'thai nguyen'],
+      'Thanh Hóa': ['thanh hóa', 'thanh hoa'],
+      'Thừa Thiên Huế': ['thừa thiên huế', 'thua thien hue', 'huế', 'hue'],
+      'Tiền Giang': ['tiền giang', 'tien giang', 'mỹ tho', 'my tho'],
+      'Trà Vinh': ['trà vinh', 'tra vinh'],
+      'Tuyên Quang': ['tuyên quang', 'tuyen quang'],
+      'Vĩnh Long': ['vĩnh long', 'vinh long'],
+      'Vĩnh Phúc': ['vĩnh phúc', 'vinh phuc'],
+      'Yên Bái': ['yên bái', 'yen bai'],
+    };
+
+    for (final entry in provinceKeywords.entries) {
+      for (final keyword in entry.value) {
+        if (lower.contains(keyword)) {
+          province = entry.key;
+          break;
+        }
+      }
+      if (province != null) break;
+    }
   }
+
+  final displayPartsForName = <String>[];
+  if (houseNumber != null && houseNumber.isNotEmpty)
+    displayPartsForName.add(houseNumber);
   if (street != null && street.isNotEmpty) displayPartsForName.add(street);
   if (ward != null && ward.isNotEmpty) displayPartsForName.add('Phường $ward');
-  if (province != null && province.isNotEmpty) {
+  if (province != null && province.isNotEmpty)
     displayPartsForName.add(province);
-  }
   name = displayPartsForName.isNotEmpty ? displayPartsForName.join(', ') : null;
 
   String? displayName;

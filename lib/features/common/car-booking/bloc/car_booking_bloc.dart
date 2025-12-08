@@ -95,7 +95,7 @@ class CarBookingBloc extends BaseBloc<CarBookingEvent, CarBookingState> {
           user: user,
           currentProvince: province ?? 'N/A',
           tourProvinceSelected: province ?? 'N/A'));
-    } catch (e, s) {
+    } catch (e) {
       // log hoặc xử lý error
       print('Error in _onInitial: $e');
     }
