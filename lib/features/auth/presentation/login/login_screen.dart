@@ -103,11 +103,8 @@ class _LoginScreenState extends State<LoginScreen> with LoginScreenMixin {
                       Align(
                         alignment: Alignment.centerRight,
                         child: GestureDetector(
-                          // onTap: () => openZalo(driverInfo.zaloLink),
-                          onTap: () async {
-                            final error = _bloc.add(
-                              LoginEvent.contactZalo(),
-                            );
+                          onTap: () {
+                            _bloc.add(LoginEvent.contactZalo());
                           },
                           child: CustomText(
                             'Quên mật khẩu?',

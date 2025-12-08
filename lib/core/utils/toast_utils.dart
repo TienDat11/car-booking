@@ -19,6 +19,7 @@ class ToastUtils {
   static bool _isShowingSuccessDialog = false;
   static bool _isShowingCancelDialog = false;
   static bool _isShowingAvailableTripsDialog = false;
+  static bool _isShowingTripTakenDialog = false;
 
   /// Hiển thị dialog/toast lỗi
   static void showError(Object error, {void Function()? onPressed}) {
@@ -176,6 +177,42 @@ class ToastUtils {
       ],
     ).then((_) {
       _isShowingAvailableTripsDialog = false;
+    });
+  }
+
+  /// Hiển thị thông báo chuyến đi đã được nhận bởi tài xế khác
+  static void showTripTakenByOther({BuildContext? context}) {
+    final ctx = context ?? navigatorKey.currentContext;
+
+    if (ctx == null) {
+      Fluttertoast.showToast(
+        msg: 'Chuyến đi đã được nhận bởi tài xế khác',
+        backgroundColor: Colors.orange,
+      );
+      return;
+    }
+
+    if (_isShowingTripTakenDialog) return;
+
+    _isShowingTripTakenDialog = true;
+    AppDialog.show(
+      ctx,
+      iconPath: AppSvgs.infoCircle,
+      barrierDismissible: true,
+      title: 'Thông báo',
+      contentsText: [
+        'Chuyến đi này đã được nhận bởi tài xế khác. Bạn có thể tiếp tục nhận các chuyến đi mới.'
+      ],
+      actions: [
+        CustomButton(
+          text: 'Đã hiểu',
+          onPressed: () {
+            ctx.router.pop();
+          },
+        ),
+      ],
+    ).then((_) {
+      _isShowingTripTakenDialog = false;
     });
   }
 }

@@ -1,6 +1,6 @@
-import 'dart:async';
-import 'package:carbooking/data/model/map4d/place_result_model.dart';
-import 'package:carbooking/domain/entities/geo/location_entity.dart';
+import 'dart:math' as math;
+import 'package:carbooking/data/request/location/location_body.dart';
+import 'package:carbooking/domain/entities/geo/goong_place_entity.dart';
 import 'package:carbooking/features/common/map/bloc/map_bloc.dart';
 import 'package:carbooking/core/constants/app_color.dart';
 import 'package:flutter/material.dart';
@@ -17,30 +17,102 @@ import 'package:carbooking/core/widgets/button/custom_back_button.dart';
 import 'package:carbooking/core/widgets/button/custom_button.dart';
 import 'package:carbooking/core/widgets/common/base_view.dart';
 import 'package:carbooking/core/widgets/custom-text-field/custom_text_field.dart';
-import 'package:carbooking/core/widgets/map/custom_map.dart';
+import 'package:carbooking/core/widgets/map/goong_map_widget.dart';
 import 'package:carbooking/core/widgets/text/custom_text.dart';
 import 'package:carbooking/core/extensions/build_context_extension.dart';
-import 'package:map4d_map/map4d_map.dart';
+import 'package:maplibre_gl/maplibre_gl.dart';
+
+const double _kMinBottomSheetHeight = 280.0;
+const double _kMaxBottomSheetHeight = 400.0;
+const double _kBottomSheetRatio = 335 / 824;
 
 @RoutePage()
 class MapScreen extends StatefulWidget {
-  const MapScreen({super.key});
+  final LocationBody? initialLocation;
+
+  const MapScreen({super.key, this.initialLocation});
 
   @override
   State<MapScreen> createState() => _MapScreenState();
 }
 
+const double _kLongDistanceThresholdKm = 100.0;
+
 class _MapScreenState extends State<MapScreen> {
   late final MapBloc _bloc;
-  MFMapViewController? _mapController; // ✅ khai báo controller
+  MaplibreMapController? _mapController;
+  late final TextEditingController _searchController;
+  LatLng? _lastCameraPosition;
 
   @override
   void initState() {
-    _bloc = di.get<MapBloc>();
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      _bloc.add(const MapEvent.initial());
-    });
     super.initState();
+    _bloc = di.get<MapBloc>();
+    _searchController = TextEditingController();
+
+    if (widget.initialLocation != null) {
+      _searchController.text = widget.initialLocation!.displayName;
+    }
+
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _bloc.add(MapEvent.initial(initialLocation: widget.initialLocation));
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  double _getBottomSheetHeight(BuildContext context) {
+    final screenHeight = context.screenHeight;
+    final calculated = screenHeight * _kBottomSheetRatio;
+    return math.max(_kMinBottomSheetHeight, math.min(calculated, _kMaxBottomSheetHeight));
+  }
+
+  bool _isSmallScreen(BuildContext context) {
+    return context.screenHeight < 700;
+  }
+
+  double _calculateDistanceKm(LatLng from, LatLng to) {
+    const double earthRadiusKm = 6371.0;
+    final dLat = _toRadians(to.latitude - from.latitude);
+    final dLng = _toRadians(to.longitude - from.longitude);
+    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+        math.cos(_toRadians(from.latitude)) *
+            math.cos(_toRadians(to.latitude)) *
+            math.sin(dLng / 2) *
+            math.sin(dLng / 2);
+    final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+    return earthRadiusKm * c;
+  }
+
+  double _toRadians(double degrees) => degrees * math.pi / 180;
+
+  Future<void> _smartMoveCamera(LatLng target, {double zoom = 16}) async {
+    if (_mapController == null) return;
+
+    try {
+      final cameraUpdate = CameraUpdate.newLatLngZoom(target, zoom);
+
+      if (_lastCameraPosition != null) {
+        final distanceKm = _calculateDistanceKm(_lastCameraPosition!, target);
+
+        if (distanceKm > _kLongDistanceThresholdKm) {
+          await _mapController!.moveCamera(cameraUpdate);
+          debugPrint('MapScreen: Long distance ($distanceKm km) - using moveCamera');
+        } else {
+          await _mapController!.animateCamera(cameraUpdate);
+        }
+      } else {
+        await _mapController!.moveCamera(cameraUpdate);
+      }
+
+      _lastCameraPosition = target;
+    } catch (e) {
+      debugPrint('MapScreen camera move failed: $e');
+    }
   }
 
   @override
@@ -50,99 +122,274 @@ class _MapScreenState extends State<MapScreen> {
       child: BaseView.bloc(
         bloc: _bloc,
         baseLoading: false,
-        body: BlocBuilder<MapBloc, MapState>(
-          builder: (context, state) {
-            return Stack(
-              children: [
-                Positioned.fill(
-                  bottom: context.screenHeight * 335 / 824,
-                  child: BlocListener<MapBloc, MapState>(
-                    listenWhen: (prev, curr) =>
-                        prev.selectedLocation != curr.selectedLocation,
-                    listener: (context, state) {
-                      final location = state.selectedLocation;
-                      if (location != null) {
-                        _mapController?.animateCamera(
-                          MFCameraUpdate.newLatLngZoom(
-                            MFLatLng(
-                              location.location?.lat ?? 0,
-                              location.location?.lng ?? 0,
-                            ),
-                            16,
-                          ),
-                        );
-                      }
-                    },
-                    child: Map4dCustom(
-                      key: const ValueKey('main_map'),
-                      onMapCreated: (controller) {
-                        _mapController = controller;
+        body: BlocListener<MapBloc, MapState>(
+          listenWhen: (prev, curr) =>
+              prev.selectedLocation != curr.selectedLocation &&
+              curr.selectedLocation != null,
+          listener: (context, state) {
+            final mainText = state.selectedLocation?.mainText ?? '';
+            if (mainText.isNotEmpty && _searchController.text != mainText) {
+              _searchController.text = mainText;
+              _searchController.selection = TextSelection.fromPosition(
+                TextPosition(offset: mainText.length),
+              );
+            }
+          },
+          child: BlocBuilder<MapBloc, MapState>(
+            builder: (context, state) {
+              if (state.isInitialLoading || state.currentCenter == null) {
+                return const Center(child: CircularProgressIndicator());
+              }
+
+              final bottomSheetHeight = _getBottomSheetHeight(context);
+              return Stack(
+                children: [
+                  Positioned.fill(
+                    bottom: bottomSheetHeight,
+                    child: BlocListener<MapBloc, MapState>(
+                      listenWhen: (prev, curr) =>
+                          prev.selectedLocation != curr.selectedLocation &&
+                          curr.selectedLocation?.lat != null &&
+                          curr.selectedLocation?.lng != null,
+                      listener: (context, state) {
+                        final location = state.selectedLocation;
+                        if (location != null &&
+                            location.lat != null &&
+                            location.lng != null) {
+                          _smartMoveCamera(
+                            LatLng(location.lat!, location.lng!),
+                            zoom: 16,
+                          );
+                        }
                       },
-                      location: MFLatLng(
-                        state.selectedLocation?.location?.lat ?? 0,
-                        state.selectedLocation?.location?.lng ?? 0,
+                      child: GoongMapWidget(
+                        key: const ValueKey('goong_map'),
+                        initialCenter: state.currentCenter,
+                        initialZoom: 15,
+                        onMapReady: (controller) {
+                          _mapController = controller;
+                        },
+                        location: state.selectedLocation?.lat != null &&
+                                state.selectedLocation?.lng != null
+                            ? LatLng(
+                                state.selectedLocation!.lat!,
+                                state.selectedLocation!.lng!,
+                              )
+                            : null,
+                        markers: _buildMarkers(state.fetchSuggestions),
+                        showCenterMarker: state.selectedLocation != null,
                       ),
-                      markers: state.fetchSuggestions
-                          .map(
-                            (place) => MFMarker(
-                              position: MFLatLng(
-                                place.location?.lat ?? 0,
-                                place.location?.lng ?? 0,
-                              ),
-                              infoWindow: MFInfoWindow(title: place.name ?? ''),
-                              markerId: MFMarkerId(place.name ?? ''),
-                            ),
-                          )
-                          .toSet(),
                     ),
                   ),
-                ),
-                _buildSearchLocation(context),
-              ],
-            );
-          },
+                  _buildSearchLocation(context),
+                  if (state.isLoadingAddress)
+                    Positioned.fill(
+                      bottom: bottomSheetHeight,
+                      child: Container(
+                        color: Colors.black.withOpacity(0.1),
+                        child: const Center(child: CircularProgressIndicator()),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
         ),
-        bottomSheet: BlocSelector<MapBloc, MapState, (bool, List<PlaceResult>)>(
-          selector: (state) => (state.isLoading, state.fetchSuggestions),
-          builder: (context, state) {
-            final isLoading = state.$1;
-            final fetchSuggestions = state.$2;
-            if (isLoading) {
-              return _buildShimmerBottomSheet(context);
-            }
+        bottomSheet: BlocSelector<MapBloc, MapState,
+            (SearchStatus, List<GoongPlaceEntity>, String)>(
+          selector: (state) => (
+            state.searchStatus,
+            state.fetchSuggestions,
+            state.lastSearchQuery,
+          ),
+          builder: (context, data) {
+            final searchStatus = data.$1;
+            final fetchSuggestions = data.$2;
+            final lastQuery = data.$3;
 
-            return _buildBottomSheet(context, fetchSuggestions);
+            return _buildBottomSheetByStatus(
+              context,
+              searchStatus,
+              fetchSuggestions,
+              lastQuery,
+            );
           },
         ),
       ),
     );
   }
 
-  Widget _buildBottomSheet(
-      BuildContext context, List<PlaceResult> fetchSuggestions) {
-    if (fetchSuggestions.isEmpty) {
-      return Container(
-        width: double.infinity,
-        height: context.screenHeight * 335 / 824,
-        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 24.0),
-        decoration: BoxDecoration(
-          color: AppColor.surfaceWhite,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16.0)),
-          boxShadow: [AppShadow.medium],
-        ),
-        child: Center(
-          child: CustomText(
-            'Không tìm thấy địa chỉ nào',
-            style: AppStyle.body15RegularSecondary,
-          ),
-        ),
-      );
+  List<GoongMarker> _buildMarkers(List<GoongPlaceEntity> places) {
+    return places
+        .where((p) => p.lat != null && p.lng != null)
+        .map((place) => GoongMarker(
+              position: LatLng(place.lat!, place.lng!),
+              title: place.mainText,
+            ))
+        .toList();
+  }
+
+  Widget _buildBottomSheetByStatus(
+    BuildContext context,
+    SearchStatus status,
+    List<GoongPlaceEntity> suggestions,
+    String lastQuery,
+  ) {
+    switch (status) {
+      case SearchStatus.initial:
+        return _buildInitialStateBottomSheet(context);
+      case SearchStatus.searching:
+        return _buildShimmerBottomSheet(context);
+      case SearchStatus.hasResults:
+        return _buildResultsBottomSheet(context, suggestions);
+      case SearchStatus.noResults:
+        return _buildNoResultsBottomSheet(context, lastQuery);
     }
+  }
+
+  Widget _buildInitialStateBottomSheet(BuildContext context) {
+    final isSmall = _isSmallScreen(context);
+    final iconSize = isSmall ? 60.0 : 80.0;
+    final iconInnerSize = isSmall ? 30.0 : 40.0;
 
     return Container(
       width: double.infinity,
-      height: context.screenHeight * 335 / 824,
-      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 24.0),
+      height: _getBottomSheetHeight(context),
+      padding: EdgeInsets.symmetric(
+        horizontal: 16.0,
+        vertical: isSmall ? 16.0 : 24.0,
+      ),
+      decoration: BoxDecoration(
+        color: AppColor.surfaceWhite,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(16.0)),
+        boxShadow: [AppShadow.medium],
+      ),
+      child: Column(
+        children: [
+          _buildUseCurrentLocationButton(),
+          SizedBox(height: isSmall ? 12 : 24),
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: iconSize,
+                    height: iconSize,
+                    decoration: const BoxDecoration(
+                      color: AppColor.primaryLight,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.search_rounded,
+                      size: iconInnerSize,
+                      color: AppColor.primary,
+                    ),
+                  ),
+                  SizedBox(height: isSmall ? 12 : 20),
+                  CustomText(
+                    'Tìm kiếm địa điểm',
+                    style: AppStyle.heading16SemiBoldTextPrimary,
+                  ),
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: isSmall ? 16 : 32),
+                    child: CustomText(
+                      'Nhập tên đường, tòa nhà hoặc địa điểm bạn muốn đến',
+                      style: AppStyle.body15RegularSecondary,
+                      textAlign: TextAlign.center,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNoResultsBottomSheet(BuildContext context, String query) {
+    final isSmall = _isSmallScreen(context);
+    final iconSize = isSmall ? 60.0 : 80.0;
+    final iconInnerSize = isSmall ? 30.0 : 40.0;
+    final displayQuery = query.length > 30 ? '${query.substring(0, 30)}...' : query;
+
+    return Container(
+      width: double.infinity,
+      height: _getBottomSheetHeight(context),
+      padding: EdgeInsets.symmetric(
+        horizontal: 16.0,
+        vertical: isSmall ? 16.0 : 24.0,
+      ),
+      decoration: BoxDecoration(
+        color: AppColor.surfaceWhite,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(16.0)),
+        boxShadow: [AppShadow.medium],
+      ),
+      child: Column(
+        children: [
+          _buildUseCurrentLocationButton(),
+          SizedBox(height: isSmall ? 12 : 24),
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: iconSize,
+                    height: iconSize,
+                    decoration: const BoxDecoration(
+                      color: AppColor.orange100,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.location_off_rounded,
+                      size: iconInnerSize,
+                      color: AppColor.orange500,
+                    ),
+                  ),
+                  SizedBox(height: isSmall ? 12 : 20),
+                  CustomText(
+                    'Không tìm thấy kết quả',
+                    style: AppStyle.heading16SemiBoldTextPrimary,
+                  ),
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: isSmall ? 16 : 32),
+                    child: CustomText(
+                      'Không tìm thấy địa điểm nào cho "$displayQuery". Hãy thử tìm kiếm với từ khóa khác.',
+                      style: AppStyle.body15RegularSecondary,
+                      textAlign: TextAlign.center,
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildResultsBottomSheet(
+    BuildContext context,
+    List<GoongPlaceEntity> suggestions,
+  ) {
+    final isSmall = _isSmallScreen(context);
+    final buttonHeight = isSmall ? 48.0 : 56.0;
+
+    return Container(
+      width: double.infinity,
+      height: _getBottomSheetHeight(context),
+      padding: EdgeInsets.symmetric(
+        horizontal: 16.0,
+        vertical: isSmall ? 12.0 : 24.0,
+      ),
       decoration: BoxDecoration(
         color: AppColor.surfaceWhite,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(16.0)),
@@ -152,11 +399,10 @@ class _MapScreenState extends State<MapScreen> {
         children: [
           Expanded(
             child: ListView.builder(
-              itemCount: fetchSuggestions.length,
-              shrinkWrap: true,
-              padding: const EdgeInsets.only(bottom: 16.0),
+              itemCount: suggestions.length,
+              padding: EdgeInsets.only(bottom: isSmall ? 8.0 : 16.0),
               itemBuilder: (context, index) {
-                final suggestion = fetchSuggestions[index];
+                final suggestion = suggestions[index];
                 return GestureDetector(
                   onTap: () {
                     context.unfocus();
@@ -167,46 +413,131 @@ class _MapScreenState extends State<MapScreen> {
               },
             ),
           ),
-          CustomButton(
-            text: 'Chọn điểm đến này',
-            height: AppSizes.height.h56,
-            icon: AppSvgs.locationOutlineSvg,
-            onPressed: () {
-              _bloc.add(const MapEvent.submitLocation());
-            },
+          SafeArea(
+            top: false,
+            child: CustomButton(
+              text: 'Chọn điểm đến này',
+              height: buttonHeight,
+              icon: AppSvgs.locationOutlineSvg,
+              onPressed: () {
+                _bloc.add(const MapEvent.submitLocation());
+              },
+            ),
           ),
         ],
       ),
     );
   }
 
+  Widget _buildUseCurrentLocationButton() {
+    final isSmall = _isSmallScreen(context);
+    final iconContainerSize = isSmall ? 36.0 : 44.0;
+    final iconSize = isSmall ? 18.0 : 22.0;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () {
+          context.unfocus();
+          _bloc.add(const MapEvent.useCurrentLocation());
+        },
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: isSmall ? 12 : 16,
+            vertical: isSmall ? 10 : 14,
+          ),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColor.neutral200),
+            color: AppColor.surfaceGrey,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: iconContainerSize,
+                height: iconContainerSize,
+                decoration: const BoxDecoration(
+                  color: AppColor.primary,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.my_location_rounded,
+                  color: Colors.white,
+                  size: iconSize,
+                ),
+              ),
+              SizedBox(width: isSmall ? 10 : 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CustomText(
+                      'Sử dụng vị trí hiện tại',
+                      style: AppStyle.heading16SemiBoldTextPrimary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    CustomText(
+                      'Xác định vị trí của bạn qua GPS',
+                      style: AppStyle.body14RegularTextSecondary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 16,
+                color: AppColor.neutral400,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildShimmerBottomSheet(BuildContext context) {
+    final isSmall = _isSmallScreen(context);
+
     return Container(
       width: double.infinity,
-      height: context.screenHeight * 335 / 824,
-      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 24.0),
+      height: _getBottomSheetHeight(context),
+      padding: EdgeInsets.symmetric(
+        horizontal: 16.0,
+        vertical: isSmall ? 12.0 : 24.0,
+      ),
       decoration: BoxDecoration(
         color: AppColor.surfaceWhite,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(16.0)),
         boxShadow: [AppShadow.medium],
       ),
       child: ListView.builder(
-        itemCount: 5,
+        itemCount: isSmall ? 3 : 5,
         itemBuilder: (context, index) => _buildShimmerSuggestionItem(),
       ),
     );
   }
 
-  Widget _buildLocationSuggestionItem({PlaceResult? data}) {
-    return BlocSelector<MapBloc, MapState, PlaceResult?>(
+  Widget _buildLocationSuggestionItem({GoongPlaceEntity? data}) {
+    final isSmall = _isSmallScreen(context);
+
+    return BlocSelector<MapBloc, MapState, GoongPlaceEntity?>(
       selector: (state) => state.selectedLocation,
       builder: (context, selectedLocation) {
         final selected = data != null &&
             selectedLocation != null &&
-            data == selectedLocation;
+            data.placeId == selectedLocation.placeId;
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-          margin: const EdgeInsets.symmetric(vertical: 6),
+          padding: EdgeInsets.symmetric(
+            horizontal: isSmall ? 12.0 : 16.0,
+            vertical: isSmall ? 10.0 : 12.0,
+          ),
+          margin: EdgeInsets.symmetric(vertical: isSmall ? 4 : 6),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12.0),
             color: selected ? AppColor.primaryLight : Colors.transparent,
@@ -220,24 +551,31 @@ class _MapScreenState extends State<MapScreen> {
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     CustomText(
-                      data?.name ?? '',
+                      data?.mainText ?? '',
                       style: AppStyle.heading16SemiBoldTextPrimary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    SizedBox(height: AppSizes.height.h4),
+                    SizedBox(height: isSmall ? 2 : 4),
                     CustomText(
-                      data?.address ?? '',
+                      data?.secondaryText ?? '',
                       style: AppStyle.body15RegularSecondary,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
-              SizedBox(width: AppSizes.width.w12),
+              const SizedBox(width: 8),
               SvgPicture.asset(
                 selected
                     ? AppSvgs.radioSelectedSvg
                     : AppSvgs.radioUnselectedSvg,
+                width: 24,
+                height: 24,
               ),
             ],
           ),
@@ -257,10 +595,13 @@ class _MapScreenState extends State<MapScreen> {
           SizedBox(width: AppSizes.width.w16),
           Expanded(
             child: CustomTextField(
+              controller: _searchController,
               hintText: 'Nhập điểm tìm kiếm',
               onTap: () {},
               onChanged: (value) {
-                if (value.trim().length >= 2) {
+                if (value.trim().isEmpty) {
+                  _bloc.add(const MapEvent.clearSearch());
+                } else if (value.trim().length >= 2) {
                   _bloc.add(MapEvent.searchLocation(value));
                 }
               },

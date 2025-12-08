@@ -12,8 +12,7 @@ import 'package:carbooking/core/utils/global_socket_utils.dart';
 import 'package:carbooking/core/utils/log_utils.dart';
 import 'package:carbooking/core/utils/toast_utils.dart';
 import 'package:carbooking/core/utils/vn_address_parser.dart';
-import 'package:carbooking/data/model/map4d/map4d_location_model.dart';
-import 'package:carbooking/data/model/map4d/place_result_model.dart';
+import 'package:carbooking/domain/entities/geo/goong_place_entity.dart';
 import 'package:carbooking/data/model/trip/socket_deposit_trip_model.dart';
 import 'package:carbooking/data/request/chat/create_chat_thread_request.dart';
 import 'package:carbooking/domain/entities/chat/rooms_chat_history_entity.dart';
@@ -31,7 +30,7 @@ import 'package:carbooking/domain/enums/trip_type.dart';
 import 'package:carbooking/domain/usecases/chat/create_chat_usecase.dart';
 import 'package:carbooking/domain/usecases/chat/observe_new_room_usecase.dart';
 import 'package:carbooking/domain/usecases/location/get_current_position_usecase.dart';
-import 'package:carbooking/domain/usecases/map4d/fetch_geo_code_usecase.dart';
+import 'package:carbooking/domain/usecases/goong/fetch_goong_reverse_geocode_usecase.dart';
 import 'package:carbooking/domain/usecases/notification/notification_on_reload_data.dart';
 import 'package:carbooking/domain/usecases/socket/observe_socket_errors.dart';
 import 'package:carbooking/domain/usecases/subscription/check_renew_status_usecase.dart';
@@ -73,7 +72,8 @@ class AcceptTripBloc extends BaseBloc<AcceptTripEvent, AcceptTripState> {
   final CancelTripDepositUsecase cancelTripDepositUsecase;
   final UpdateUserLocationUsecase
       updateUserLocationUsecase; // ✅ Update location
-  final FetchGeoCodeUsecase fetchGeoCodeUsecase; // ✅ Geocode address
+  final FetchGoongReverseGeocodeUsecase
+      fetchGoongReverseGeocodeUsecase; // ✅ Goong Reverse Geocode
   final CreateChatUsecase createChatUsecase; // ✅ Create chat room
   final ObserveNewRoomUsecase observeNewRoomUsecase; // ✅ Listen new room
   final ObserveTripDepositUsecase observeTripDepositUsecase; // ✅ Trip deposits
@@ -115,7 +115,7 @@ class AcceptTripBloc extends BaseBloc<AcceptTripEvent, AcceptTripState> {
     required this.updateUserLocationUsecase,
     required this.createChatUsecase,
     required this.observeNewRoomUsecase,
-    required this.fetchGeoCodeUsecase,
+    required this.fetchGoongReverseGeocodeUsecase,
     required this.onReloadDataUsecase,
     required this.updateIsOnlineUserUsecase,
     required this.observeTripDepositUsecase,
@@ -143,6 +143,14 @@ class AcceptTripBloc extends BaseBloc<AcceptTripEvent, AcceptTripState> {
     on<_ListenTripDepositsReminderPopup>(_onSocketTripReminderPopup);
     on<_SkipTripDepositEvent>(_onSkipTripDeposit);
     on<_OnTripPopupClosedReceivedEvent>(_onTripPopupClosedReceived);
+    on<_ResetForceCloseFlagEvent>(_onResetForceCloseFlag);
+  }
+
+  void _onResetForceCloseFlag(
+      _ResetForceCloseFlagEvent event, Emitter<AcceptTripState> emit) {
+    if (state.shouldForceClosePopup) {
+      emit(state.copyWith(shouldForceClosePopup: false));
+    }
   }
 
   // Load ví + GPS + User + Start tất cả listeners
@@ -165,16 +173,19 @@ class AcceptTripBloc extends BaseBloc<AcceptTripEvent, AcceptTripState> {
     final results = await Future.wait([
       getWalletInfoUsecase(),
       getCurrentPositionUsecase(),
-      fetchGeoCodeUsecase(),
       getAccountProfileUsecase(),
     ]);
 
     final wallet = results[0] as WalletEntity;
     final pos = results[1] as Position;
-    final placeResult = results[2] as PlaceResult;
-    final user = results[3] as UserEntity;
+    final user = results[2] as UserEntity;
 
-    final province = parseVietnameseAddress(placeResult.address ?? '').province;
+    // Reverse geocode using Goong
+    final geocodeResult = await fetchGoongReverseGeocodeUsecase(
+      pos.latitude,
+      pos.longitude,
+    );
+    final province = parseVietnameseAddress(geocodeResult.formattedAddress).province;
 
     // 4️⃣ Cập nhật vị trí user lên server
     await updateUserLocationUsecase(
@@ -457,9 +468,8 @@ class AcceptTripBloc extends BaseBloc<AcceptTripEvent, AcceptTripState> {
     }
   }
 
-  /// 🛑 TRIP POPUP CLOSED: Kill switch for other drivers when trip is taken
-  Future<void> _onTripPopupClosedReceived(
-      _OnTripPopupClosedReceivedEvent event, Emitter<AcceptTripState> emit) async {
+  Future<void> _onTripPopupClosedReceived(_OnTripPopupClosedReceivedEvent event,
+      Emitter<AcceptTripState> emit) async {
     final popupClosedData = event.popupClosedData;
 
     if (!popupClosedData.isTripTakenByAnother) return;
@@ -467,42 +477,44 @@ class AcceptTripBloc extends BaseBloc<AcceptTripEvent, AcceptTripState> {
     final closedTripId = popupClosedData.tripId;
     debugPrint('[POPUP CLOSED] Trip taken by another driver: $closedTripId');
 
-    // 🎯 COMPREHENSIVE POPUP CLEANUP - Handle ALL popup types
     bool foundAndClosedPopup = false;
 
-    // 1️⃣ Close Instant Trip Popup
     final currentInstantTripId = state.tripInstantPopupData?.tripId;
+    debugPrint(
+        '[POPUP CLOSED] Checking instant popup: currentTripId=$currentInstantTripId, closedTripId=$closedTripId');
+
     if (currentInstantTripId == closedTripId && currentInstantTripId != null) {
-      emit(state.copyWith(tripInstantPopupData: null));
+      debugPrint(
+          '[POPUP CLOSED] ✅ TripId matched - closing instant trip popup');
+      emit(state.copyWith(
+        tripInstantPopupData: null,
+        shouldForceClosePopup: true,
+      ));
       foundAndClosedPopup = true;
-      debugPrint('[POPUP CLOSED] ✅ Closed instant trip popup: $closedTripId');
     }
 
-    // 2️⃣ Close Deposit Reminder Popup
     final currentDepositTripId = state.tripDepositReminderPopupData?.id;
     if (currentDepositTripId == closedTripId && currentDepositTripId != null) {
       emit(state.copyWith(tripDepositReminderPopupData: null));
       foundAndClosedPopup = true;
-      debugPrint('[POPUP CLOSED] ✅ Closed deposit reminder popup: $closedTripId');
+      debugPrint(
+          '[POPUP CLOSED] ✅ Closed deposit reminder popup: $closedTripId');
     }
 
-    // 3️⃣ Close Current Trip Data (if this is the current active trip)
     final currentTripId = state.currentTripData?.id;
     if (currentTripId == closedTripId && currentTripId != null) {
-      // Only if this driver hasn't accepted this trip
-      if (state.currentTripData?.userDriverData?.userId != state.userEntity?.id) {
+      if (state.currentTripData?.userDriverData?.userId !=
+          state.userEntity?.id) {
         emit(state.copyWith(currentTripData: null));
         foundAndClosedPopup = true;
-        debugPrint('[POPUP CLOSED] ✅ Closed other driver\'s current trip: $closedTripId');
-        
-        // Close any open dialogs
+        debugPrint(
+            '[POPUP CLOSED] ✅ Closed other driver\'s current trip: $closedTripId');
         while (router.canPop()) {
           router.pop();
         }
       }
     }
 
-    // 4️⃣ Remove fromtrip deposits list
     final updatedDeposits = state.tripDeposits
         .where((deposit) => deposit.id != closedTripId)
         .toList();
@@ -512,18 +524,16 @@ class AcceptTripBloc extends BaseBloc<AcceptTripEvent, AcceptTripState> {
       debugPrint('[POPUP CLOSED] ✅ Removed from deposits list: $closedTripId');
     }
 
-    // 🎯 Show feedback only if we actually closed something
     if (foundAndClosedPopup) {
-      // Mark as handled to prevent future popups for same trip
       _handledTripIds.add(closedTripId);
-      
-      // Show user feedback
       if (state.isEnableReceiveTrip) {
-        ToastUtils.showError('Chuyến đi đã được nhận bởi tài xế khác');
-        debugPrint('[POPUP CLOSED] 👋 Shown toast to user - can receive new trips now');
+        ToastUtils.showTripTakenByOther();
+        debugPrint(
+            '[POPUP CLOSED] 👋 Shown notification to user - can receive new trips now');
       }
     } else {
-      debugPrint('[POPUP CLOSED] ℹ️ No active popup found for trip: $closedTripId');
+      debugPrint(
+          '[POPUP CLOSED] ℹ️ No active popup found for trip: $closedTripId');
     }
   }
 
@@ -607,9 +617,8 @@ extension AcceptTripBlocExtension on AcceptTripBloc {
     });
   }
 
-  /// 🛑 LISTEN TRIP POPUP CLOSED: Kill switch for other drivers
   void _listenTripPopupClosed() {
-    _tripPopupClosedSub?.cancel(); // ✅ Avoid duplicate
+    _tripPopupClosedSub?.cancel();
 
     _tripPopupClosedSub = observeTripPopupClosed().listen((popupClosedData) {
       try {
@@ -647,5 +656,4 @@ extension AcceptTripBlocExtension on AcceptTripBloc {
       add(AcceptTripEvent.receiveNewRoom(newRoom));
     });
   }
-
-  }
+}

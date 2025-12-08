@@ -124,7 +124,7 @@ void setupFeatureLocator() {
       observeTripDepositUsecase: di.get(),
       updateIsOnlineUserUsecase: di.get(),
       onReloadDataUsecase: di.get(),
-      fetchGeoCodeUsecase: di.get<FetchGeoCodeUsecase>(),
+      fetchGoongReverseGeocodeUsecase: di.get<FetchGoongReverseGeocodeUsecase>(),
       updateUserLocationUsecase: di.get<UpdateUserLocationUsecase>(),
       observeSocketErrors: di.get<ObserveSocketErrors>(),
       observeCurrentTripInstant: di.get<ObserveCurrentTripInstant>(),
@@ -162,7 +162,13 @@ void setupFeatureLocator() {
   // ========================
   // 6. ACTIVITY & MAP BLOCS
   // ========================
-  di.registerFactory(() => MapBloc(di.get(), di.get(), di.get(), di.get()));
+  di.registerFactory(() => MapBloc(
+        di.get<FetchGoongAutocompleteUsecase>(),
+        di.get<FetchGoongPlaceDetailUsecase>(),
+        di.get<FetchGoongReverseGeocodeUsecase>(),
+        di.get<AppRouter>(),
+        di.get<LocationDs>(),
+      ));
   di.registerFactory(() => ActivityHistoryBloc(
       observeCurrentTripInstant: di.get<ObserveCurrentTripInstant>(),
       getScheduleRidesUsecase: di.get<GetScheduleRidesUsecase>(),
@@ -184,14 +190,14 @@ void setupFeatureLocator() {
       ));
 
   di.registerFactory(() => CarBookingBloc(
-        di.get(),
-        di.get(),
-        di.get(),
-        di.get(),
-        di.get(),
-        di.get(),
-        di.get(),
-        di.get(),
+        di.get<GetAccountProfileUsecase>(),
+        di.get<LocationDs>(),
+        di.get<AppRouter>(),
+        di.get<FetchGoongReverseGeocodeUsecase>(),
+        di.get<CarBookingInstantUsecase>(),
+        di.get<CarBookingAirportUsecase>(),
+        di.get<CarBookingTourUsecase>(),
+        di.get<UpdateUserLocationUsecase>(),
       ));
 
   // ========================

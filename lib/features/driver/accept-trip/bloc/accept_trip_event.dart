@@ -48,7 +48,7 @@ class AcceptTripEvent extends BaseEvent with _$AcceptTripEvent {
   const factory AcceptTripEvent.listenTripDepositsReminderPopup(
           SocketDepositTripModel? socketDepositTripModel) =
       _ListenTripDepositsReminderPopup;
-  // Trip popup closed - kill switch for other drivers
   const factory AcceptTripEvent.onTripPopupClosedReceived(
       TripPopupClosedEntity popupClosedData) = _OnTripPopupClosedReceivedEvent;
+  const factory AcceptTripEvent.resetForceCloseFlag() = _ResetForceCloseFlagEvent;
 }

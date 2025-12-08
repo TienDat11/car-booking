@@ -27,7 +27,7 @@ import 'package:carbooking/core/widgets/dialog/app_dialog.dart';
 import 'package:carbooking/core/utils/toast_utils.dart';
 import 'package:carbooking/core/widgets/divider/custom_divider.dart';
 import 'package:carbooking/core/widgets/image/custom_icon.dart';
-import 'package:carbooking/core/widgets/map/custom_map.dart';
+import 'package:carbooking/core/widgets/map/goong_map_widget.dart';
 import 'package:carbooking/core/widgets/text/custom_text.dart';
 import 'package:carbooking/core/widgets/text/text_row_space_widget.dart';
 import 'package:carbooking/domain/entities/wallet/wallet_entity.dart';
@@ -46,7 +46,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:map4d_map/map4d_map.dart';
+import 'package:maplibre_gl/maplibre_gl.dart';
 
 @RoutePage()
 class AcceptTripScreen extends StatefulWidget {
@@ -58,6 +58,7 @@ class AcceptTripScreen extends StatefulWidget {
 
 class _AcceptTripScreenState extends State<AcceptTripScreen> {
   late AcceptTripBloc _bloc;
+  bool _isFoundTripPopupVisible = false;
 
   @override
   void initState() {
@@ -70,11 +71,11 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
 
   @override
   void dispose() {
-    super.dispose(); // ✅ DI CHUYỂN LÊN TRƯỚC
+    _isFoundTripPopupVisible = false;
+    super.dispose();
     _bloc.close();
   }
 
-  /// ✅ TỐI ƯU: Tách riêng handler logic - Dễ maintain & test
   void _handleTripState(AcceptTripState state) {
     if (!_isReceiveTripEnabled(state)) return;
 
@@ -83,6 +84,64 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
     _handleTripDeposit(state);
   }
 
+  void _forceCloseAllBottomSheets() {
+    if (!mounted) return;
+    
+    debugPrint('[FORCE CLOSE]  Force closing all bottom sheets...');
+
+    _tryPopBottomSheet();
+    
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _tryPopBottomSheet();
+    });
+  }
+  
+  void _tryPopBottomSheet() {
+    if (!mounted) return;
+    
+    debugPrint('[FORCE CLOSE] Trying to pop bottom sheet...');
+
+    try {
+      if (context.router.canPop()) {
+        context.router.pop();
+        debugPrint('[FORCE CLOSE]  Popped via context.router');
+        return;
+      }
+    } catch (e) {
+      debugPrint('[FORCE CLOSE] context.router failed: $e');
+    }
+
+    try {
+      final navigator = Navigator.of(context, rootNavigator: false);
+      if (navigator.canPop()) {
+        navigator.pop();
+        debugPrint('[FORCE CLOSE]  Popped via local navigator');
+        return;
+      }
+    } catch (e) {
+      debugPrint('[FORCE CLOSE] Local navigator failed: $e');
+    }
+
+    try {
+      final rootNavigator = Navigator.of(context, rootNavigator: true);
+      if (rootNavigator.canPop()) {
+        rootNavigator.pop();
+        debugPrint('[FORCE CLOSE]  Popped via root navigator');
+        return;
+      }
+    } catch (e) {
+      debugPrint('[FORCE CLOSE] Root navigator failed: $e');
+    }
+
+    try {
+      Navigator.of(context).maybePop();
+      debugPrint('[FORCE CLOSE] Called maybePop');
+    } catch (e) {
+      debugPrint('[FORCE CLOSE] maybePop failed: $e');
+    }
+  }
+  
   bool _isReceiveTripEnabled(AcceptTripState state) {
     if (!state.isEnableReceiveTrip) {
       debugPrint('Receive trip mode is disabled');
@@ -113,10 +172,15 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
     if (currentTrip == null ||
         currentTrip.id.isEmpty ||
         currentTrip.userDriverData?.userId != userId) {
+      _isFoundTripPopupVisible = false;
       return;
     }
 
     final tripStatus = currentTrip.status;
+    if (tripStatus != TripStatus.found) {
+      _isFoundTripPopupVisible = false;
+    }
+
     switch (tripStatus) {
       case TripStatus.found:
         final timeWarning = state.currentTripData?.timeWarning?.toLocal();
@@ -230,6 +294,9 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
   }
 
   void _showFoundTripInstantBottomSheet(AcceptTripState state) {
+    if (_isFoundTripPopupVisible) return;
+    _isFoundTripPopupVisible = true;
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       AppBottomSheet.show(
         context,
@@ -243,7 +310,7 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
               TripStatus.coming, state.currentTripData!.id)),
           onSendMessageToCustomer: _buildSendMessageHandler(state),
         ),
-      );
+      ).whenComplete(() => _isFoundTripPopupVisible = false);
     });
   }
 
@@ -377,6 +444,14 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
       bloc: _bloc,
       appBar: _buildAppBar(),
       body: BlocConsumer<AcceptTripBloc, AcceptTripState>(
+        listenWhen: (previous, current) {
+          if (!previous.shouldForceClosePopup && current.shouldForceClosePopup) {
+            debugPrint('[LISTEN_WHEN] 🔴 shouldForceClosePopup=true - closing bottom sheet');
+            _forceCloseAllBottomSheets();
+            _bloc.add(const AcceptTripEvent.resetForceCloseFlag());
+          }
+          return true;
+        },
         listener: (context, state) => _handleTripState(state),
         builder: _buildBody,
       ),
@@ -515,9 +590,9 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
     return BlocSelector<AcceptTripBloc, AcceptTripState, Position?>(
       selector: (state) => state.currentPosition,
       builder: (context, pos) {
-        return Map4dCustom(
-          markers: {},
-          location: MFLatLng(pos?.latitude ?? 0, pos?.longitude ?? 0.0),
+        return GoongMapWidget(
+          markers: const [],
+          location: LatLng(pos?.latitude ?? 0, pos?.longitude ?? 0.0),
         );
       },
     );
