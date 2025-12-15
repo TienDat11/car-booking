@@ -58,7 +58,8 @@ class AcceptTripScreen extends StatefulWidget {
 
 class _AcceptTripScreenState extends State<AcceptTripScreen> {
   late AcceptTripBloc _bloc;
-  bool _isFoundTripPopupVisible = false;
+  String? _currentShownTripId;
+  TripStatus? _lastHandledTripStatus;
 
   @override
   void initState() {
@@ -71,7 +72,8 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
 
   @override
   void dispose() {
-    _isFoundTripPopupVisible = false;
+    _currentShownTripId = null;
+    _lastHandledTripStatus = null;
     super.dispose();
     _bloc.close();
   }
@@ -86,27 +88,29 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
 
   void _forceCloseAllBottomSheets() {
     if (!mounted) return;
-    
+
     debugPrint('[FORCE CLOSE]  Force closing all bottom sheets...');
 
-    _tryPopBottomSheet();
-    
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _tryPopBottomSheet();
-    });
+    final didPop = _tryPopBottomSheet();
+
+    if (!didPop) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _tryPopBottomSheet();
+      });
+    }
   }
   
-  void _tryPopBottomSheet() {
-    if (!mounted) return;
-    
+  bool _tryPopBottomSheet() {
+    if (!mounted) return false;
+
     debugPrint('[FORCE CLOSE] Trying to pop bottom sheet...');
 
     try {
       if (context.router.canPop()) {
         context.router.pop();
         debugPrint('[FORCE CLOSE]  Popped via context.router');
-        return;
+        return true;
       }
     } catch (e) {
       debugPrint('[FORCE CLOSE] context.router failed: $e');
@@ -117,7 +121,7 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
       if (navigator.canPop()) {
         navigator.pop();
         debugPrint('[FORCE CLOSE]  Popped via local navigator');
-        return;
+        return true;
       }
     } catch (e) {
       debugPrint('[FORCE CLOSE] Local navigator failed: $e');
@@ -128,7 +132,7 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
       if (rootNavigator.canPop()) {
         rootNavigator.pop();
         debugPrint('[FORCE CLOSE]  Popped via root navigator');
-        return;
+        return true;
       }
     } catch (e) {
       debugPrint('[FORCE CLOSE] Root navigator failed: $e');
@@ -137,9 +141,12 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
     try {
       Navigator.of(context).maybePop();
       debugPrint('[FORCE CLOSE] Called maybePop');
+      return true;
     } catch (e) {
       debugPrint('[FORCE CLOSE] maybePop failed: $e');
     }
+
+    return false;
   }
   
   bool _isReceiveTripEnabled(AcceptTripState state) {
@@ -172,17 +179,24 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
     if (currentTrip == null ||
         currentTrip.id.isEmpty ||
         currentTrip.userDriverData?.userId != userId) {
-      _isFoundTripPopupVisible = false;
+      _currentShownTripId = null;
       return;
     }
 
     final tripStatus = currentTrip.status;
+    
     if (tripStatus != TripStatus.found) {
-      _isFoundTripPopupVisible = false;
+      _currentShownTripId = null;
+      _lastHandledTripStatus = null;
+    } else if (_currentShownTripId == currentTrip.id && 
+               _lastHandledTripStatus == TripStatus.found) {
+      return;
     }
 
     switch (tripStatus) {
       case TripStatus.found:
+        _currentShownTripId = currentTrip.id;
+        _lastHandledTripStatus = TripStatus.found;
         final timeWarning = state.currentTripData?.timeWarning?.toLocal();
         final tripType = state.currentTripData?.type ?? TripType.INSTANT;
         bool _hasShownWarning = false;
@@ -294,9 +308,6 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
   }
 
   void _showFoundTripInstantBottomSheet(AcceptTripState state) {
-    if (_isFoundTripPopupVisible) return;
-    _isFoundTripPopupVisible = true;
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
       AppBottomSheet.show(
         context,
@@ -310,7 +321,10 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
               TripStatus.coming, state.currentTripData!.id)),
           onSendMessageToCustomer: _buildSendMessageHandler(state),
         ),
-      ).whenComplete(() => _isFoundTripPopupVisible = false);
+      ).whenComplete(() {
+        _currentShownTripId = null;
+        _lastHandledTripStatus = null;
+      });
     });
   }
 
@@ -852,6 +866,18 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
             pickupAddress: state.currentTripData?.pickupLocation.address,
             dropoffName: state.currentTripData?.dropoffLocation.name,
             dropoffAddress: state.currentTripData?.dropoffLocation.address,
+          ),
+          CustomButton(
+            text: 'Xác nhận hoàn thành đơn',
+            onPressed: () {
+              final tripId = state.currentTripData?.id;
+              if (tripId != null) {
+                _bloc.add(AcceptTripEvent.updateTripStatus(
+                  TripStatus.completed,
+                  tripId,
+                ));
+              }
+            },
           ),
         ],
       ),

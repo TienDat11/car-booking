@@ -25,7 +25,9 @@ class CustomTextField extends StatefulWidget {
       this.onChanged,
       this.focusNode,
       this.autovalidateMode,
-      this.enabled = true});
+      this.enabled = true,
+      this.autofocus = false,
+      this.onClear});
 
   final String? suffixIcon;
   final String? hintText;
@@ -43,6 +45,8 @@ class CustomTextField extends StatefulWidget {
   final FocusNode? focusNode;
   final bool enabled;
   final AutovalidateMode? autovalidateMode;
+  final bool autofocus;
+  final VoidCallback? onClear;
 
   @override
   State<CustomTextField> createState() => _CustomTextFieldState();
@@ -53,6 +57,22 @@ class _CustomTextFieldState extends State<CustomTextField> {
   String? _validationError;
 
   @override
+  void initState() {
+    super.initState();
+    widget.controller?.addListener(_onTextChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.controller?.removeListener(_onTextChanged);
+    super.dispose();
+  }
+
+  void _onTextChanged() {
+    setState(() {});
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -60,6 +80,7 @@ class _CustomTextFieldState extends State<CustomTextField> {
       children: [
         TextFormField(
           autovalidateMode: widget.autovalidateMode,
+          autofocus: widget.autofocus,
           enabled: widget.enabled,
           focusNode: widget.focusNode,
           controller: widget.controller,
@@ -176,6 +197,23 @@ class _CustomTextFieldState extends State<CustomTextField> {
             width: AppSizes.square.r20,
             height: AppSizes.square.r20,
             color: AppColor.neutral900,
+          ),
+        ),
+      );
+    } else if (widget.onClear != null && 
+               widget.controller != null && 
+               widget.controller!.text.isNotEmpty) {
+      return GestureDetector(
+        onTap: () {
+          widget.controller!.clear();
+          widget.onClear?.call();
+        },
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: AppSizes.width.w14),
+          child: Icon(
+            Icons.close_rounded,
+            color: AppColor.primary,
+            size: AppSizes.square.r20,
           ),
         ),
       );

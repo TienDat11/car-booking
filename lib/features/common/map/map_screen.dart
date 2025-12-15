@@ -65,6 +65,10 @@ class _MapScreenState extends State<MapScreen> {
     super.dispose();
   }
 
+  void _onSearchClear() {
+    _bloc.add(const MapEvent.clearSearch());
+  }
+
   double _getBottomSheetHeight(BuildContext context) {
     final screenHeight = context.screenHeight;
     final calculated = screenHeight * _kBottomSheetRatio;
@@ -586,25 +590,39 @@ class _MapScreenState extends State<MapScreen> {
 
   Widget _buildSearchLocation(BuildContext context) {
     return Positioned(
-      left: 15.89,
-      right: 15.89,
-      top: MediaQuery.of(context).padding.top + 22,
+      left: 12.0,
+      right: 12.0,
+      top: MediaQuery.of(context).padding.top + 16,
       child: Row(
+        spacing: AppSizes.width.w12,
         children: [
           const CustomBackButton(),
-          SizedBox(width: AppSizes.width.w16),
           Expanded(
-            child: CustomTextField(
-              controller: _searchController,
-              hintText: 'Nhập điểm tìm kiếm',
-              onTap: () {},
-              onChanged: (value) {
-                if (value.trim().isEmpty) {
-                  _bloc.add(const MapEvent.clearSearch());
-                } else if (value.trim().length >= 2) {
-                  _bloc.add(MapEvent.searchLocation(value));
-                }
-              },
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12.0),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColor.black.withOpacity(0.12),
+                    blurRadius: 8.0,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: CustomTextField(
+                autofocus: true,
+                controller: _searchController,
+                hintText: 'Nhập điểm tìm kiếm',
+                onTap: () {},
+                onChanged: (value) {
+                  if (value.trim().isEmpty) {
+                    _bloc.add(const MapEvent.clearSearch());
+                  } else if (value.trim().length >= 2) {
+                    _bloc.add(MapEvent.searchLocation(value));
+                  }
+                },
+                onClear: _onSearchClear,
+              ),
             ),
           ),
         ],
