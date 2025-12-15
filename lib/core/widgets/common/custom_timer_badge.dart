@@ -57,7 +57,6 @@ class _CustomTimerBadgeState extends State<CustomTimerBadge> {
     Duration duration;
 
     if (widget.targetDateTime != null) {
-      // Tính thời gian còn lại từ target
       duration = widget.targetDateTime!.difference(DateTime.now());
       if (duration.isNegative) duration = Duration.zero;
     } else {
@@ -69,6 +68,7 @@ class _CustomTimerBadgeState extends State<CustomTimerBadge> {
   }
 
   void _startCountdown() {
+    _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       final diff = widget.targetDateTime?.difference(DateTime.now());
       if (widget.targetDateTime != null && diff != null) {
@@ -85,6 +85,22 @@ class _CustomTimerBadgeState extends State<CustomTimerBadge> {
 
       if (mounted) setState(() {});
     });
+  }
+
+  @override
+  void didUpdateWidget(CustomTimerBadge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    bool shouldReinitialize = false;
+
+    if (widget.targetDateTime != oldWidget.targetDateTime) {
+      shouldReinitialize = true;
+    } else if (widget.initialDuration != oldWidget.initialDuration) {
+      shouldReinitialize = true;
+    }
+
+    if (shouldReinitialize) {
+      _initializeTimer();
+    }
   }
 
   String get formattedTime {

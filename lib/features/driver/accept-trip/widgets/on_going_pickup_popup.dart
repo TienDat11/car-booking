@@ -3,6 +3,7 @@
 // Flutter imports:
 import 'package:auto_route/auto_route.dart';
 import 'package:carbooking/core/utils/toast_utils.dart';
+import 'package:carbooking/core/utils/trip_utils.dart';
 import 'package:carbooking/features/driver/accept-trip/widgets/map_launcher_button.dart';
 import 'package:carbooking/core/widgets/common/custom_timer_badge.dart';
 import 'package:flutter/widgets.dart';
@@ -22,6 +23,7 @@ import 'package:carbooking/core/widgets/button/custom_outline_button.dart';
 import 'package:carbooking/core/widgets/common/single_location_widget.dart';
 import 'package:carbooking/core/widgets/divider/custom_divider.dart';
 import 'package:carbooking/core/widgets/text/custom_text.dart';
+import 'package:carbooking/domain/enums/cancel_reason_type.dart';
 
 class OnGoingPickupPopup extends StatelessWidget {
   final void Function()? onCancelTrip;
@@ -45,11 +47,44 @@ class OnGoingPickupPopup extends StatelessWidget {
     return Column(
       children: [
         CustomTimerBadge(
-          initialDuration: const Duration(minutes: 15), // thời lượng đếm ngược
-          onTimerEnd: () {
-            context.router.pop();
-            ToastUtils.showError(
-                'Cuốc đã bị hủy do bạn không đón khách đúng thời gian');
+          key: const ValueKey('pickup_timer_15min'),
+          initialDuration: const Duration(minutes: 15),
+          onTimerEnd: () async {
+            if (!context.mounted) return;
+
+            final navigator = Navigator.of(context);
+            if (!navigator.canPop()) return;
+
+            try {
+              final tripId = bloc.state.currentTripData?.id;
+              if (tripId != null && tripId.isNotEmpty) {
+                await TripUtils.cancelTrip(
+                  tripId: tripId,
+                  reasonType: CancelReasonType.TIMEOUT,
+                );
+
+                if (context.mounted && navigator.canPop()) {
+                  navigator.pop();
+                }
+
+                ToastUtils.showError(
+                    'Cuốc đã bị hủy do bạn không đón khách đúng thời gian');
+
+                bloc.add(const AcceptTripEvent.resetState());
+              } else {
+                if (context.mounted && navigator.canPop()) {
+                  navigator.pop();
+                }
+                ToastUtils.showError(
+                    'Cuốc đã bị hủy do bạn không đón khách đúng thời gian');
+              }
+            } catch (e) {
+              if (context.mounted && navigator.canPop()) {
+                navigator.pop();
+              }
+              ToastUtils.showError('Không thể hủy chuyến tự động: $e');
+              bloc.add(const AcceptTripEvent.resetState());
+            }
           },
         ),
         SizedBox(height: AppSizes.height.h16),

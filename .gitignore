@@ -93,3 +93,4 @@ build-apk/
 **/*_SPEC.yaml
 **/*_GUIDE.yaml
 **/BRSE_*.md
+.claude/`

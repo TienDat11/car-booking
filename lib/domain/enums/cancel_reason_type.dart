@@ -5,7 +5,8 @@ enum CancelReasonType {
   NO_CONTACT_CUSTOMER("Không liên hệ được khách", "no_contact_customer"),
   DRIVER_CANCEL("Lí do khẩn cấp từ tài xế", "driver_cancel"),
   WRONG_TRIP_INFO("Sai thông tin chuyến đi", "wrong_trip_info"),
-  APP_ERROR("Lỗi ứng dụng", "app_error");
+  APP_ERROR("Lỗi ứng dụng", "app_error"),
+  TIMEOUT("Hết thời gian đón khách", "timeout");
 
   const CancelReasonType(this.title, this.value);
 

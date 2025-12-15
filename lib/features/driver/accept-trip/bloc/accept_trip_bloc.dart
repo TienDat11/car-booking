@@ -287,6 +287,22 @@ class AcceptTripBloc extends BaseBloc<AcceptTripEvent, AcceptTripState> {
         add(AcceptTripEvent.initial());
       }
 
+      // ✅ CANCELED: Clear state + Close popups
+      if (currentTrip.status == TripStatus.canceled) {
+        emit(state.copyWith(
+          currentTripData: null,
+          tripInstantPopupData: null,
+          tripDepositReminderPopupData: null,
+          errorMessage: '',
+        ));
+        debugPrint('[TRIP CANCELED] Trip ${currentTrip.id} was canceled');
+        
+        // Đóng tất cả popups đang mở
+        while (router.canPop()) {
+          router.pop();
+        }
+      }
+
       // ✅ FOUND: Auto create chat room
       if (currentTrip.status == TripStatus.found) {
         add(AcceptTripEvent.createRoom(
