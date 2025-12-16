@@ -399,6 +399,8 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
   }
 
   void _showAdminInstantPopup(AcceptTripState state) {
+    playNotificationSound();
+
     AppBottomSheet.show(
       context,
       child: AdminRideNowPopup(
@@ -415,8 +417,10 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
       ),
     );
   }
-
+//
   void _showDriverGroupInstantPopup(AcceptTripState state) {
+    playNotificationSound();
+    
     AppBottomSheet.show(
       context,
       child: DriverNewRideNowPopup(

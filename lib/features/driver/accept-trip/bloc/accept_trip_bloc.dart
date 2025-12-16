@@ -185,7 +185,8 @@ class AcceptTripBloc extends BaseBloc<AcceptTripEvent, AcceptTripState> {
       pos.latitude,
       pos.longitude,
     );
-    final province = parseVietnameseAddress(geocodeResult.formattedAddress).province;
+    final province =
+        parseVietnameseAddress(geocodeResult.formattedAddress).province;
 
     // 4️⃣ Cập nhật vị trí user lên server
     await updateUserLocationUsecase(
@@ -310,6 +311,7 @@ class AcceptTripBloc extends BaseBloc<AcceptTripEvent, AcceptTripState> {
             currentTrip.userPartnerData.userId ?? '',
             currentTrip.userDriverData?.userId ?? ''
           ],
+          tripId: currentTrip.id,
         ));
         debugPrint('[CREATE ROOM] Triggered for tripId=${currentTrip.id}');
       }
@@ -413,57 +415,52 @@ class AcceptTripBloc extends BaseBloc<AcceptTripEvent, AcceptTripState> {
 
   /// 💬 CREATE ROOM: Tạo chat room cho tripf
   Future<void> _createRoom(
-      _CreateRoomEvent event, Emitter<AcceptTripState> emit) async {
+    _CreateRoomEvent event,
+    Emitter<AcceptTripState> emit,
+  ) async {
     try {
-      // Set global flags
-      GlobalSocketUtils.roomCreatorId = state.userEntity?.id;
-      GlobalSocketUtils.creatingTripId = state.tripInstantPopupData?.tripId;
+      final request = CreateChatThreadRequest(
+        users: event.userIds,
+        tripId: event.tripId,
+      );
 
-      final request = CreateChatThreadRequest(users: event.userIds);
       await createChatUsecase(request);
 
-      debugPrint('[CREATE ROOM] Request sent');
+      debugPrint('[CREATE ROOM] Request sent for tripId=${event.tripId}');
     } catch (e) {
       debugPrint('[CREATE ROOM] Error: $e');
-      GlobalSocketUtils.creatingTripId = null;
-      GlobalSocketUtils.roomCreatorId = null;
     }
   }
 
   /// 📩 NEW ROOM: Nhận new room → Set room ID cho trip
   Future<void> _onReceiveNewRoom(
-      _ReceiveNewRoomEvent event, Emitter<AcceptTripState> emit) async {
-    final tripId = state.tripInstantPopupData?.tripId;
-
-    if (tripId == null) {
-      return;
-    }
-
-    // ❌ Nếu trip đang tạo room → skip
-    if (GlobalSocketUtils.creatingTripId != tripId) {
-      debugPrint('[ACCEPT TRIP] Skip new room: Main is creating');
-      return;
-    }
-
-    // ❌ Không phải người tạo thì skip
-    if (GlobalSocketUtils.roomCreatorId != state.userEntity?.id) {
-      debugPrint('[ACCEPT TRIP] Skip new room: not room creator');
-      return;
-    }
-
+    _ReceiveNewRoomEvent event,
+    Emitter<AcceptTripState> emit,
+  ) async {
+    final currentTripId = state.tripInstantPopupData?.tripId;
     final newRoom = event.newRoom;
+
+    if (currentTripId == null) {
+      debugPrint('[NEW ROOM] Skip: no active trip');
+      return;
+    }
+
+    if (newRoom.tripId != currentTripId) {
+      debugPrint(
+        '[NEW ROOM] Skip: room.tripId=${newRoom.tripId}, currentTripId=$currentTripId',
+      );
+      return;
+    }
+
+    // ✅ Đúng trip → xử lý
     emit(state.copyWith(room: newRoom));
 
     try {
-      final res = await setChatRoomIdUsecase(tripId, newRoom.id);
+      final res = await setChatRoomIdUsecase(currentTripId, newRoom.id);
       debugPrint('[CHAT ROOM] Set success: $res');
     } catch (e) {
       debugPrint('[CHAT ROOM] Set failed: $e');
     }
-
-    // 🔥 RESET FLAGS
-    GlobalSocketUtils.creatingTripId = null;
-    GlobalSocketUtils.roomCreatorId = null;
   }
 
   Future<void> _onSkipTripDeposit(

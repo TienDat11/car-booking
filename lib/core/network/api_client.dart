@@ -66,11 +66,12 @@ class ApiClient {
         final data = error.response?.data;
 
         // ============================
-        // 1) HANDLE USERDEVICE NOT AUTHORIZED (FIRST PRIORITY)
+        // 1) HANDLE USERDEVICE NOT AUTHORIZED + INVALID SIGNATURE
         // ============================
         if (statusCode == 401 &&
             data is Map &&
-            data['message'] == 'UserDeviceNotAuthorized') {
+            (data['message'] == 'UserDeviceNotAuthorized' ||
+                data['message'] == 'Invalid signature')) {
           if (!_showingUnauthorizedDialog) {
             _showingUnauthorizedDialog = true;
 
@@ -81,25 +82,26 @@ class ApiClient {
               final context = router.navigatorKey.currentContext;
 
               if (context != null) {
-                // 🔥 Show dialog TRƯỚC, chờ user đóng
+                final msg = data['message'] == 'UserDeviceNotAuthorized'
+                    ? "Tài khoản của bạn đã đăng nhập trên thiết bị khác."
+                    : "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+
                 await AppDialog.showError(
                   context,
                   useRootNavigator: true,
-                  messageError:
-                      "Tài khoản của bạn đã đăng nhập trên thiết bị khác.",
+                  messageError: msg,
                 );
 
-                // 🚀 SAU KHI user đóng dialog mới logout
                 final logoutUsecase = di.get<LogoutUsecase>();
                 await logoutUsecase();
 
-                // Navigate
                 await router.replaceAll([const WelcomeRoute()]);
               }
 
               _showingUnauthorizedDialog = false;
             });
           }
+
           return;
         }
 

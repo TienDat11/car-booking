@@ -84,6 +84,7 @@ class ChatListBloc extends BaseBloc<ChatListEvent, ChatListState> {
           isDeleted: false,
           createdAt: DateTime.now(),
           updatedAt: DateTime.now(),
+          tripId: '',
         ),
       );
     }

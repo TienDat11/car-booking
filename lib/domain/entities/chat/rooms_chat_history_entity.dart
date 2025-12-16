@@ -12,6 +12,7 @@ class RoomsChatHistoryEntity with _$RoomsChatHistoryEntity {
     required List<UserEntity> users,
     required String status,
     required bool isDeleted,
+    required String tripId,
     required DateTime createdAt,
     required DateTime updatedAt,
     LatestMessageEntity? latestMessage,

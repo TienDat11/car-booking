@@ -65,21 +65,15 @@ class NotificationUtils {
     final String? title = notification?.title ?? data['title'];
     final String? body = notification?.body ?? data['body'];
 
-    print('🔔 showNotification called');
-    print('🔔 title=$title, body=$body');
 
     if (title == null && body == null) {
       print('⚠️ Không có title/body => bỏ qua');
       return;
     }
 
-    // Kiểm tra trạng thái app
     final appState = WidgetsBinding.instance.lifecycleState;
 
-    // Nếu app đang mở → chỉ phát âm thanh, không show notification
     if (appState == AppLifecycleState.resumed) {
-      print(
-          '📱 App đang foreground → chỉ phát âm thanh, không hiển thị notification');
       await playNotificationSound();
       return;
     }
@@ -110,9 +104,9 @@ class NotificationUtils {
         body,
         platformDetails,
       );
-      print('✅ Notification hiển thị trong system tray');
+      print('Notification hiển thị trong system tray');
     } catch (e) {
-      print('❌ Lỗi khi hiển thị notification: $e');
+      print('Lỗi khi hiển thị notification: $e');
     }
   }
 }
