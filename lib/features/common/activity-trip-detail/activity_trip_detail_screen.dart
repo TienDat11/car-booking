@@ -462,10 +462,11 @@ class _ActivityTripDetailScreenState extends State<ActivityTripDetailScreen> {
     String currentUserId,
   ) async {
     final trip = _bloc.state.tripDetail;
+    final tripId = trip?.id;
     final driverId = trip?.userDriverData.userId;
     final partnerId = trip?.userPartnerData.userId;
     final chatId = trip?.chatId;
-    
+
     print('[CHAT] $chatId');
     if (chatName == null || chatName.isEmpty) {
       ToastUtils.showError('Thiếu tên người chat');
@@ -477,14 +478,13 @@ class _ActivityTripDetailScreenState extends State<ActivityTripDetailScreen> {
       return;
     }
 
-    if (driverId == null || partnerId == null) {
+    if (driverId == null || partnerId == null || tripId == null) {
       ToastUtils.showError('Thiếu thông tin người dùng để tạo phòng chat');
       return;
     }
 
-    _bloc.add(
-      ActivityTripDetailEvent.createRoom(userIds: [driverId, partnerId]),
-    );
+    _bloc.add(ActivityTripDetailEvent.createRoom(
+        userIds: [driverId, partnerId], tripId: tripId));
   }
 
   // HELPER METHODS - Giữ nguyên logic, chỉ tối ưu syntax

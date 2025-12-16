@@ -156,9 +156,11 @@ class _DriverFindingScreenState extends State<DriverFindingScreen> {
             TripDetailEntity?>(
           selector: (state) => state.tripDetail,
           builder: (context, tripDetail) {
+            debugPrint('tripDetail in map: ${tripDetail?.status}');
             if (tripDetail == null) {
               return const Center(child: CircularProgressIndicator());
             }
+            final status = tripDetail.status as String?;
 
             final pickup = tripDetail.pickupLocation.coordinates;
             final dropoff = tripDetail.dropoffLocation.coordinates;
@@ -200,11 +202,12 @@ class _DriverFindingScreenState extends State<DriverFindingScreen> {
                     ),
                   ],
                 ),
-                Positioned(
-                  top: MediaQuery.of(context).padding.top + 12,
-                  left: 12,
-                  child: const CustomBackButton(),
-                ),
+                if (status == null || status == "waiting")
+                  Positioned(
+                    top: MediaQuery.of(context).padding.top + 12,
+                    left: 12,
+                    child: const CustomBackButton(),
+                  ),
               ],
             );
           },

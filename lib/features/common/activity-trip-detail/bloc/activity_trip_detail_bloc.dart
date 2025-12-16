@@ -106,7 +106,8 @@ class ActivityTripDetailBloc
         isCreatingRoom: true,
         roomCreatorId: state.currentUserId,
       ));
-      final request = CreateChatThreadRequest(users: event.userIds);
+      final request =
+          CreateChatThreadRequest(users: event.userIds, tripId: event.tripId);
       await createChatUsecase(request);
       debugPrint('[CHAT ROOM] 🚀 Create room request sent');
     } catch (e) {
@@ -121,23 +122,33 @@ class ActivityTripDetailBloc
     _ReceiveNewRoomEvent event,
     Emitter<ActivityTripDetailState> emit,
   ) async {
+    final trip = state.tripDetail;
     final newRoom = event.newRoom;
-    final tripId = state.tripDetail?.id ?? '';
 
-    // ❗ CHẶN case: màn hình này KHÔNG phải màn hình đang tạo room
-    if (GlobalSocketUtils.creatingTripId != null &&
-        GlobalSocketUtils.creatingTripId != tripId) {
+    if (trip == null) {
+      debugPrint('[CHAT ROOM] No active trip -> ignore');
+      return;
+    }
+
+    final tripId = trip.id;
+    if (tripId == null) {
+      debugPrint('[CHAT ROOM] Trip has no id -> ignore');
+      return;
+    }
+
+    // ❗ Socket global nhưng Bloc này chỉ nhận room của trip này
+    if (newRoom.tripId != tripId) {
       debugPrint('[CHAT ROOM] Room belongs to another trip -> ignore');
       return;
     }
 
-    final updatedTrip = state.tripDetail?.copyWith(chatId: newRoom.id);
+    final updatedTrip = trip.copyWith(chatId: newRoom.id);
 
-    final isCreator = GlobalSocketUtils.creatingTripId == tripId &&
-        state.roomCreatorId == state.currentUserId;
+    final isCreator =
+        state.isCreatingRoom && state.roomCreatorId == state.currentUserId;
 
+    // 👉 Non-creator: chỉ update state
     if (!isCreator) {
-      debugPrint('[CHAT ROOM] Not creator -> just update state');
       emit(state.copyWith(
         tripDetail: updatedTrip,
         isCreatingRoom: false,
@@ -145,7 +156,7 @@ class ActivityTripDetailBloc
       return;
     }
 
-    // Creator
+    // 👉 Creator: set chat room ID + navigate
     try {
       await setChatRoomIdUsecase(tripId, newRoom.id);
 
@@ -155,10 +166,10 @@ class ActivityTripDetailBloc
       ));
 
       router.push(ChatDetailRoute(roomId: newRoom.id));
-    } catch (_) {
+    } catch (e) {
       emit(state.copyWith(isCreatingRoom: false));
+      debugPrint('[CHAT ROOM] Set chat room failed: $e');
     } finally {
-      // Reset global
       GlobalSocketUtils.creatingTripId = null;
     }
   }

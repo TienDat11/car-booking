@@ -228,7 +228,7 @@ class _GoongMapWidgetState extends State<GoongMapWidget> {
           onStyleLoadedCallback: _onStyleLoaded,
           onCameraIdle: _onCameraIdle,
           myLocationEnabled: true,
-          myLocationTrackingMode: MyLocationTrackingMode.None,
+          myLocationTrackingMode: MyLocationTrackingMode.none,
           compassEnabled: true,
           rotateGesturesEnabled: true,
           scrollGesturesEnabled: true,

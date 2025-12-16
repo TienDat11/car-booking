@@ -35,7 +35,7 @@ class AcceptTripEvent extends BaseEvent with _$AcceptTripEvent {
   const factory AcceptTripEvent.resetState() = _ResetStateEvent;
 
   // create chat room
-  const factory AcceptTripEvent.createRoom({required List<String> userIds}) =
+  const factory AcceptTripEvent.createRoom({required List<String> userIds, required String tripId}) =
       _CreateRoomEvent;
 
   // receive new Room

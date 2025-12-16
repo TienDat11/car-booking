@@ -8,9 +8,13 @@ part 'create_chat_thread_request.g.dart';
 class CreateChatThreadRequest {
   @JsonKey(name: 'users')
   final List<String> users;
+  
+  @JsonKey(name: 'tripId')
+  final String tripId;
 
   const CreateChatThreadRequest({
     required this.users,
+    required this.tripId
   });
 
   factory CreateChatThreadRequest.fromJson(Map<String, dynamic> json) =>

@@ -22,6 +22,9 @@ class RoomsChatHistoryModel implements BaseModel<RoomsChatHistoryEntity> {
   @JsonKey(name: 'isDeleted', defaultValue: false)
   final bool? isDeleted;
 
+  @JsonKey(name: 'tripId')
+  final String? tripId;
+
   @JsonKey(name: 'createdAt')
   final DateTime? createdAt;
 
@@ -36,6 +39,7 @@ class RoomsChatHistoryModel implements BaseModel<RoomsChatHistoryEntity> {
     this.users,
     this.status,
     this.isDeleted,
+    this.tripId,
     this.createdAt,
     this.updatedAt,
     this.latestMessage,
@@ -53,6 +57,7 @@ class RoomsChatHistoryModel implements BaseModel<RoomsChatHistoryEntity> {
       users: (users ?? []).map((u) => u.toEntity()).toList(),
       status: status ?? '',
       isDeleted: isDeleted ?? false,
+      tripId: tripId ?? '',
       createdAt: createdAt ?? DateTime.now(),
       updatedAt: updatedAt ?? DateTime.now(),
       latestMessage: latestMessage?.toEntity() ??
