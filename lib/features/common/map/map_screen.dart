@@ -599,7 +599,11 @@ class _MapScreenState extends State<MapScreen> {
               hintText: 'Nhập điểm tìm kiếm',
               onTap: () {},
               onChanged: (value) {
-                  _bloc.add(MapEvent.searchLocation(value));
+                  if (value.trim().isEmpty) {
+                    _bloc.add(const MapEvent.clearSearch());
+                  } else if (value.trim().length >= 2) {
+                    _bloc.add(MapEvent.searchLocation(value));
+                  }
               },
             ),
           ),
