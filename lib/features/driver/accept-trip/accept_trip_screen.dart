@@ -411,16 +411,27 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
             state.tripInstantPopupData?.vehicleType.title ?? Constants.kEmpty,
         phoneNumber:
             state.tripInstantPopupData?.phoneCustomer ?? Constants.kEmpty,
-        onAcceptTrip: () {},
-        onSkipTrip: () => _bloc.add(AcceptTripEvent.skipTripInstant(
-            state.tripInstantPopupData!.tripId)),
+        onAcceptTrip: () {
+          final tripId = state.tripInstantPopupData?.tripId;
+          if (tripId == null || tripId.isEmpty) return;
+          Navigator.of(context).pop();
+
+          acceptTrip(tripId);
+        },
+        onSkipTrip: () {
+          _bloc.add(AcceptTripEvent.skipTripInstant(
+              state.tripInstantPopupData!.tripId));
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            context.router.pop();
+          });
+        },
       ),
     );
   }
 //
   void _showDriverGroupInstantPopup(AcceptTripState state) {
     playNotificationSound();
-    
+
     AppBottomSheet.show(
       context,
       child: DriverNewRideNowPopup(
@@ -431,6 +442,9 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
         onAcceptTrip: () {
           final tripId = state.tripInstantPopupData?.tripId;
           if (tripId == null) return;
+
+          Navigator.of(context).pop();
+
           acceptTrip(tripId);
         },
         onSkipTrip: () {
@@ -448,12 +462,14 @@ class _AcceptTripScreenState extends State<AcceptTripScreen> {
   }
 
   void acceptTrip(String tripId) {
-    _bloc.add(
-      AcceptTripEvent.updateTripStatus(
-        TripStatus.found,
-        tripId,
-      ),
-    );
+    Future.delayed(const Duration(milliseconds: 300), () {
+      _bloc.add(
+        AcceptTripEvent.updateTripStatus(
+          TripStatus.found,
+          tripId,
+        ),
+      );
+    });
   }
 
   @override

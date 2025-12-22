@@ -392,6 +392,9 @@ class AcceptTripBloc extends BaseBloc<AcceptTripEvent, AcceptTripState> {
       }
       await updateTripInstantStatusUsecase(
           tripId: tripId, status: event.tripStatus);
+
+      _handledTripIds.add(tripId);
+
       emit(state.copyWith(tripDepositReminderPopupData: null));
       while (router.canPop()) {
         router.pop();
